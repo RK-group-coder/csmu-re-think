@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { supabase } from './lib/supabase';
 import {
   Search,
   Plus,
@@ -128,6 +129,105 @@ export function App() {
   const [announcements, setAnnouncements] = useState<AnnouncementBanner[]>(() =>
     loadStored('csmu_v2_announcements', INITIAL_ANNOUNCEMENTS)
   );
+
+  // Supabase Realtime Cloud Sync
+  const isHydratedRef = useRef(false);
+  const isRemoteUpdateRef = useRef(false);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    let cancelled = false;
+
+    const syncFromCloud = async () => {
+      const { data, error } = await client.from('csmu_store').select('key, data');
+      if (cancelled || error) return;
+
+      const map = new Map<string, unknown>((data || []).map((r) => [r.key, r.data]));
+      const defaults: Record<string, unknown> = {
+        users: INITIAL_USERS,
+        products: INITIAL_PRODUCTS,
+        chats: INITIAL_CHATS,
+        wantedPosts: INITIAL_WANTED_POSTS,
+        subscriptions: INITIAL_SUBSCRIPTIONS,
+        emailLogs: INITIAL_EMAIL_LOGS,
+        reports: INITIAL_REPORTS,
+        announcements: INITIAL_ANNOUNCEMENTS,
+      };
+
+      isRemoteUpdateRef.current = true;
+      if (map.has('users')) setUsers(map.get('users') as UserProfile[]);
+      if (map.has('products')) setProducts(map.get('products') as Product[]);
+      if (map.has('chats')) setChats(map.get('chats') as ChatThread[]);
+      if (map.has('wantedPosts')) setWantedPosts(map.get('wantedPosts') as WantedPost[]);
+      if (map.has('subscriptions')) setSubscriptions(map.get('subscriptions') as KeywordSubscription[]);
+      if (map.has('emailLogs')) setEmailLogs(map.get('emailLogs') as EmailNotificationLog[]);
+      if (map.has('reports')) setReports(map.get('reports') as ReportCase[]);
+      if (map.has('announcements')) setAnnouncements(map.get('announcements') as AnnouncementBanner[]);
+
+      const missing = Object.entries(defaults)
+        .filter(([k]) => !map.has(k))
+        .map(([key, val]) => ({ key, data: val, updated_at: new Date().toISOString() }));
+      if (missing.length > 0) {
+        await client.from('csmu_store').upsert(missing);
+      }
+      isHydratedRef.current = true;
+      setTimeout(() => {
+        isRemoteUpdateRef.current = false;
+      }, 50);
+    };
+
+    syncFromCloud();
+
+    const channel = client
+      .channel('csmu_store_sync')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'csmu_store' },
+        (payload) => {
+          const row = payload.new as { key?: string; data?: unknown } | null;
+          if (!row?.key || row.data === undefined) return;
+          isRemoteUpdateRef.current = true;
+          switch (row.key) {
+            case 'users': setUsers(row.data as UserProfile[]); break;
+            case 'products': setProducts(row.data as Product[]); break;
+            case 'chats': setChats(row.data as ChatThread[]); break;
+            case 'wantedPosts': setWantedPosts(row.data as WantedPost[]); break;
+            case 'subscriptions': setSubscriptions(row.data as KeywordSubscription[]); break;
+            case 'emailLogs': setEmailLogs(row.data as EmailNotificationLog[]); break;
+            case 'reports': setReports(row.data as ReportCase[]); break;
+            case 'announcements': setAnnouncements(row.data as AnnouncementBanner[]); break;
+          }
+          setTimeout(() => {
+            isRemoteUpdateRef.current = false;
+          }, 50);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      client.removeChannel(channel);
+    };
+  }, []);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !isHydratedRef.current || isRemoteUpdateRef.current) return;
+    const rows = [
+      { key: 'users', data: users, updated_at: new Date().toISOString() },
+      { key: 'products', data: products, updated_at: new Date().toISOString() },
+      { key: 'chats', data: chats, updated_at: new Date().toISOString() },
+      { key: 'wantedPosts', data: wantedPosts, updated_at: new Date().toISOString() },
+      { key: 'subscriptions', data: subscriptions, updated_at: new Date().toISOString() },
+      { key: 'emailLogs', data: emailLogs, updated_at: new Date().toISOString() },
+      { key: 'reports', data: reports, updated_at: new Date().toISOString() },
+      { key: 'announcements', data: announcements, updated_at: new Date().toISOString() },
+    ];
+    client.from('csmu_store').upsert(rows).then(({ error }) => {
+      if (error) console.error('Supabase sync error:', error);
+    });
+  }, [users, products, chats, wantedPosts, subscriptions, emailLogs, reports, announcements]);
 
   useEffect(() => {
     try {
