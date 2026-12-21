@@ -1302,31 +1302,6 @@ export function App() {
                 )}
               </div>
 
-              {/* Hot Keywords */}
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 text-[11px] sm:text-xs">
-                <span className="text-ink-faint font-semibold shrink-0">
-                  熱門：
-                </span>
-                {HOT_KEYWORDS.map((kw) => (
-                  <button
-                    key={kw}
-                    type="button"
-                    onClick={() => {
-                      if (kw === '免費漂書') {
-                        setSelectedCategory('general_book');
-                        setOnlyBookCrossingOrFree(true);
-                        setSearchQuery('');
-                      } else {
-                        setSearchQuery(kw.replace('Netter', '').replace('OSCE', '').replace('大慶退宿', '').replace('好市多', ''));
-                      }
-                      setActiveView('browse');
-                    }}
-                    className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-paper-card hover:bg-csmu-light border border-paper-border hover:border-csmu text-ink-muted hover:text-csmu-dark font-medium shrink-0 transition-colors"
-                  >
-                    #{kw}
-                  </button>
-                ))}
-              </div>
             </div>
           </div>
         )}
