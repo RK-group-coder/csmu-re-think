@@ -1271,40 +1271,6 @@ export function App() {
             </div>
           </div>
         </div>
-
-        {/* Top Search Bar & Hot Keywords Strip (頂部搜尋列與熱門關鍵字) */}
-        {(activeView === 'home' || activeView === 'browse') && (
-          <div className="bg-paper border-t border-paper-border py-2 sm:py-3 px-3 sm:px-4">
-            <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-3">
-              {/* Search Input */}
-              <div className="relative flex-1 max-w-2xl">
-                <Search className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    if (activeView === 'home' && e.target.value.trim()) {
-                      setActiveView('browse');
-                    }
-                  }}
-                  placeholder="搜尋教科書、ISBN、聽診器、小冰箱..."
-                  className="w-full pl-9 pr-14 py-1.5 sm:py-2 rounded-lg border border-paper-border bg-paper-card text-xs sm:text-sm text-ink focus:outline-none focus:border-csmu"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-muted hover:text-ink"
-                  >
-                    清除
-                  </button>
-                )}
-              </div>
-
-            </div>
-          </div>
-        )}
       </header>
 
       {/* Toast Notification */}
