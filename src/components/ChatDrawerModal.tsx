@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { uploadImageToSupabase } from '../lib/supabase';
 import {
   X,
   Send,
@@ -109,17 +110,19 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
     setShowPhotoPicker(false);
   };
 
-  const handleLocalPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLocalPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !activeThread) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      if (typeof ev.target?.result === 'string') {
-        onSendMessage(activeThread.id, '[已傳送商品細節照片]', ev.target.result);
+    try {
+      const url = await uploadImageToSupabase(file, 'chats');
+      if (url) {
+        onSendMessage(activeThread.id, '[已傳送商品細節照片]', url);
         setShowPhotoPicker(false);
       }
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      // ignore failed upload
+    }
+    e.target.value = '';
   };
 
   return (

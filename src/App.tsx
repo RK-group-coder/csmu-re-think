@@ -229,6 +229,48 @@ export function App() {
     });
   }, [users, products, chats, wantedPosts, subscriptions, emailLogs, reports, announcements]);
 
+  // Google OAuth Onboarding State
+  const [pendingGoogleUser, setPendingGoogleUser] = useState<{
+    email: string;
+    name: string;
+    avatar: string;
+  } | null>(null);
+  const [onboardRole, setOnboardRole] = useState<'student' | 'external'>('student');
+  const [onboardDept, setOnboardDept] = useState('醫學系');
+  const [onboardGrade, setOnboardGrade] = useState('一年級');
+  const [onboardNickname, setOnboardNickname] = useState('');
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+
+    const handleSession = (session: { user?: { email?: string; user_metadata?: Record<string, unknown> } } | null) => {
+      const email = session?.user?.email;
+      if (!email) return;
+      const existing = users.find((u) => u.email.toLowerCase() === email.toLowerCase());
+      if (existing) {
+        setCurrentUserId(existing.id);
+        return;
+      }
+      const meta = session.user?.user_metadata || {};
+      const fullName = String(meta.full_name || meta.name || email.split('@')[0]);
+      setOnboardNickname(fullName);
+      setPendingGoogleUser({
+        email,
+        name: fullName,
+        avatar: String(meta.avatar_url || ''),
+      });
+    };
+
+    client.auth.getSession().then(({ data }) => handleSession(data.session));
+    const { data: sub } = client.auth.onAuthStateChange((_event, session) => {
+      handleSession(session);
+    });
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, [users]);
+
   useEffect(() => {
     try {
       localStorage.setItem('csmu_v2_users', JSON.stringify(users));
@@ -2311,14 +2353,32 @@ export function App() {
             </div>
 
             <p className="text-xs text-ink-muted leading-relaxed">
-              為確保校園二手交易安全與誠信，本平台採用{' '}
-              <strong className="text-ink">
-                CSMU Google Workspace (@csmu.edu.tw / @live.csmu.edu.tw)
-              </strong>{' '}
-              單一簽入驗證。完成驗證後即可獲得完整「買家＋賣家上架」權限與「已完成驗證」誠信徽章。
+              請使用 Google 帳號登入，登入後可選擇「中山醫學生」或「校外人士」並設定個人暱稱，即可開始瀏覽、私訊或上架商品。
             </p>
 
-            <div className="space-y-2">
+            {supabase && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!supabase) return;
+                  const { error } = await supabase.auth.signInWithOAuth({
+                    provider: 'google',
+                    options: { redirectTo: window.location.origin },
+                  });
+                  if (error) {
+                    showToast(`登入失敗：${error.message}`);
+                  }
+                }}
+                className="w-full py-2.5 px-4 rounded-lg bg-csmu text-white text-sm font-bold hover:bg-csmu-dark transition-colors flex items-center justify-center gap-2"
+              >
+                使用 Google 帳號登入
+              </button>
+            )}
+
+            <div className="pt-2 border-t border-paper-border space-y-2">
+              <p className="text-[11px] font-medium text-ink-muted">
+                快速體驗（測試帳號切換）：
+              </p>
               {users.slice(0, 3).map((u) => (
                 <button
                   key={u.id}
@@ -2349,6 +2409,132 @@ export function App() {
               ))}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* 7. Google OAuth Onboarding Modal (身分與暱稱設定) */}
+      {pendingGoogleUser && (
+        <div className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const nick = onboardNickname.trim() || pendingGoogleUser.name;
+              const deptText =
+                onboardRole === 'student'
+                  ? `${onboardDept.trim() || '醫學系'} ${onboardGrade}`
+                  : '校外人士';
+              const newUser: UserProfile = {
+                id: `u-${Date.now()}`,
+                name: pendingGoogleUser.name,
+                nickname: nick,
+                email: pendingGoogleUser.email,
+                studentIdMasked: onboardRole === 'student' ? 'CSMU學生' : '校外訪客',
+                department: deptText,
+                grade: onboardRole === 'student' ? onboardGrade : '校外人士',
+                preferredLocations: [],
+                avatar: pendingGoogleUser.avatar,
+                isGoogleVerified: true,
+                badges: onboardRole === 'student' ? ['已完成驗證', '中山醫學生'] : ['已完成驗證'],
+                ratingAvg: 0,
+                ratingCount: 0,
+                reviews: [],
+                accountStatus: '正常',
+                joinedAt: new Date().toISOString().slice(0, 10),
+              };
+              setUsers((prev) => [...prev, newUser]);
+              setCurrentUserId(newUser.id);
+              setPendingGoogleUser(null);
+              showToast(`✓ 歡迎加入大慶拾物所，${nick}！`);
+            }}
+            className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl"
+          >
+            <div className="border-b border-paper-border pb-3">
+              <h3 className="text-base font-bold text-ink">完成基本資料設定</h3>
+              <p className="text-xs text-ink-muted mt-0.5">
+                已登入：{pendingGoogleUser.email}
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-ink">請問您的身分是？</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOnboardRole('student')}
+                  className={`py-2 px-3 rounded-lg border text-xs font-bold transition-colors ${
+                    onboardRole === 'student'
+                      ? 'bg-csmu-light border-csmu text-csmu'
+                      : 'bg-paper border-paper-border text-ink-muted'
+                  }`}
+                >
+                  中山醫學生
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOnboardRole('external')}
+                  className={`py-2 px-3 rounded-lg border text-xs font-bold transition-colors ${
+                    onboardRole === 'external'
+                      ? 'bg-csmu-light border-csmu text-csmu'
+                      : 'bg-paper border-paper-border text-ink-muted'
+                  }`}
+                >
+                  校外人士
+                </button>
+              </div>
+            </div>
+
+            {onboardRole === 'student' && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-ink">系所</label>
+                  <input
+                    type="text"
+                    required
+                    value={onboardDept}
+                    onChange={(e) => setOnboardDept(e.target.value)}
+                    placeholder="例：醫學系、護理系"
+                    className="w-full px-3 py-2 rounded-lg bg-paper border border-paper-border text-xs text-ink"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-ink">年級</label>
+                  <select
+                    value={onboardGrade}
+                    onChange={(e) => setOnboardGrade(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg bg-paper border border-paper-border text-xs text-ink"
+                  >
+                    <option value="一年級">一年級</option>
+                    <option value="二年級">二年級</option>
+                    <option value="三年級">三年級</option>
+                    <option value="四年級">四年級</option>
+                    <option value="五年級">五年級</option>
+                    <option value="六年級">六年級</option>
+                    <option value="碩士班">碩士班</option>
+                    <option value="博士班">博士班</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <label className="block text-xs font-bold text-ink">顯示暱稱（必填）</label>
+              <input
+                type="text"
+                required
+                value={onboardNickname}
+                onChange={(e) => setOnboardNickname(e.target.value)}
+                placeholder="請輸入您希望顯示的暱稱"
+                className="w-full px-3 py-2 rounded-lg bg-paper border border-paper-border text-xs text-ink"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-lg bg-csmu text-white text-sm font-bold hover:bg-csmu-dark transition-colors"
+            >
+              完成設定並開始使用
+            </button>
+          </form>
         </div>
       )}
     </div>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { uploadImageToSupabase } from '../lib/supabase';
 import {
   X,
   Upload,
@@ -197,19 +198,21 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
   };
 
   // Image Upload / Drag & Drop handlers
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files) return;
-    Array.from(files).forEach((file) => {
-      if (images.length >= 8) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        if (typeof ev.target?.result === 'string') {
-          setImages((prev) => (prev.length < 8 ? [...prev, ev.target!.result as string] : prev));
+    const selected = Array.from(files).slice(0, Math.max(0, 8 - images.length));
+    for (const file of selected) {
+      try {
+        const url = await uploadImageToSupabase(file, 'products');
+        if (url) {
+          setImages((prev) => (prev.length < 8 ? [...prev, url] : prev));
         }
-      };
-      reader.readAsDataURL(file);
-    });
+      } catch {
+        // ignore failed file
+      }
+    }
+    e.target.value = '';
   };
 
   const handleDragStart = (idx: number) => {
