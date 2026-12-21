@@ -995,12 +995,6 @@ export function App() {
               守則
             </button>
           </div>
-
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <span className="text-stone-400 hidden sm:inline">
-              中山醫學大學校內專用（@csmu.edu.tw Google 驗證）
-            </span>
-          </div>
         </div>
       </div>
 
@@ -1024,13 +1018,9 @@ export function App() {
                 <h1 className="font-serif text-base sm:text-xl font-bold text-ink tracking-tight group-hover:text-csmu transition-colors truncate">
                   大慶拾物所
                 </h1>
-                <span className="hidden lg:inline-block px-2 py-0.5 text-[11px] font-semibold bg-paper-muted text-ink-muted rounded border border-paper-border">
-                  二手教材・宿舍好物・漂書交換
-                </span>
               </div>
-              <p className="text-[10px] sm:text-[11px] text-ink-muted truncate">
-                <span className="sm:hidden">中山醫學大學二手交換平台</span>
-                <span className="hidden sm:inline">Chung Shan Medical University Second-Hand Exchange</span>
+              <p className="text-[10px] sm:text-[11px] text-ink-muted truncate sm:hidden">
+                中山醫學大學二手交換平台
               </p>
             </div>
           </div>
