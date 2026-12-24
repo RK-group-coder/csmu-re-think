@@ -50,13 +50,23 @@ export type RouteMode = 'storefront' | 'site_admin' | 'super_admin';
 
 export function resolveRouteMode(site: SiteConfig): RouteMode {
   if (typeof window === 'undefined') return 'storefront';
+  const host = window.location.hostname.toLowerCase();
   const path = window.location.pathname.toLowerCase();
   const hash = window.location.hash.toLowerCase();
 
+  // 全台跨校總後台僅允許主官網 (pickertw.com / www.pickertw.com) 或本地開發環境開啟，
+  // 各校分站子網域（如 daqing.pickertw.com）一律不開放總後台路徑。
+  const isMainDomainOrLocal =
+    host === 'pickertw.com' ||
+    host === 'www.pickertw.com' ||
+    host === 'localhost' ||
+    host === '127.0.0.1';
+
   if (
-    path === SUPER_ADMIN_PATH ||
-    path.startsWith(`${SUPER_ADMIN_PATH}/`) ||
-    hash === `#${SUPER_ADMIN_PATH}`
+    isMainDomainOrLocal &&
+    (path === SUPER_ADMIN_PATH ||
+      path.startsWith(`${SUPER_ADMIN_PATH}/`) ||
+      hash === `#${SUPER_ADMIN_PATH}`)
   ) {
     return 'super_admin';
   }

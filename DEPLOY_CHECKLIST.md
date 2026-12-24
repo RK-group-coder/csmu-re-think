@@ -8,7 +8,7 @@
 - 已購網域：`pickertw.com`（Cloudflare Registrar）
 - 建議子網域：`daqing.pickertw.com`（大慶拾物所分站，`site_id = 'daqing'`）
 - 大慶校園大使專屬後台（僅管理大慶站點）：`https://daqing.pickertw.com/qkxmvrptwz`
-- 創辦人全台跨校總後台（可檢視全部學校／單校篩選）：`https://daqing.pickertw.com/zhfnbxkgwy`（或日後 `hq.pickertw.com/zhfnbxkgwy`）
+- 創辦人全台跨校總後台（隸屬主官網，不開在各校子網域下）：`https://pickertw.com/zhfnbxkgwy`（日後建主官網專案並連同一個 Supabase 即生效）
 - 未來新增分站：於 `src/config/sites.ts` 新增一筆 `CAMPUS_SITES` 設定並綁定新子網域即可自動隔離資料。
 - 步驟：
   1. 在 Vercel 專案 → **Settings → Domains** 新增 `daqing.pickertw.com`。
