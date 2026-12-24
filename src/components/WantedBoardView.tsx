@@ -6,10 +6,12 @@ import {
   MapPin,
   MessageSquare,
   CheckCircle2,
+  Trash2,
   BookOpen,
   Search,
 } from 'lucide-react';
 import { CategoryId, MeetupLocation, UserProfile, WantedPost } from '../types';
+import { formatDeptGrade } from '../utils/helpers';
 import { CATEGORY_CONFIGS, CSMU_MEETUP_LOCATIONS } from '../data/csmuData';
 
 interface WantedBoardViewProps {
@@ -23,6 +25,7 @@ interface WantedBoardViewProps {
   ) => void;
   onRespondToWanted: (post: WantedPost) => void;
   onMarkWantedFulfilled: (postId: string) => void;
+  onRemoveWantedPost: (postId: string) => void;
   onRequireLogin: () => void;
 }
 
@@ -32,6 +35,7 @@ export const WantedBoardView: React.FC<WantedBoardViewProps> = ({
   onAddWantedPost,
   onRespondToWanted,
   onMarkWantedFulfilled,
+  onRemoveWantedPost,
   onRequireLogin,
 }) => {
   const [showForm, setShowForm] = useState(false);
@@ -39,12 +43,19 @@ export const WantedBoardView: React.FC<WantedBoardViewProps> = ({
   const [category, setCategory] = useState<Exclude<CategoryId, 'all'>>('textbook');
   const [subCategory, setSubCategory] = useState('醫學院｜醫學系');
   const [courseOrSpec, setCourseOrSpec] = useState('');
-  const [budgetText, setBudgetText] = useState('預算 $400 – $800');
-  const [preferredCondition, setPreferredCondition] = useState('九成新或有重點畫記皆可');
+  const [budgetMin, setBudgetMin] = useState('400');
+  const [budgetMax, setBudgetMax] = useState('800');
+  const [budgetError, setBudgetError] = useState('');
+  const [preferredCondition] = useState('九成新或有重點畫記皆可');
   const [preferredLocation, setPreferredLocation] =
-    useState<MeetupLocation>('正心樓一樓郵局前');
-  const [expiresAt, setExpiresAt] = useState('2026-12-05');
-  const [emailNotify, setEmailNotify] = useState(true);
+    useState<MeetupLocation>('正心樓門口');
+  const [hasDeadline, setHasDeadline] = useState(false);
+  const [expiresAt, setExpiresAt] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    return d.toISOString().slice(0, 10);
+  });
+  const [emailNotify] = useState(false);
   const [description, setDescription] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -54,19 +65,36 @@ export const WantedBoardView: React.FC<WantedBoardViewProps> = ({
       return;
     }
     if (!title.trim()) return;
+    if (budgetMin === '' || budgetMax === '') {
+      setBudgetError('請填寫預算下限與上限金額');
+      return;
+    }
+    const minNum = Number(budgetMin);
+    const maxNum = Number(budgetMax);
+    if (!Number.isFinite(minNum) || !Number.isFinite(maxNum) || minNum < 0 || maxNum <= 0) {
+      setBudgetError('請輸入有效的正整數金額');
+      return;
+    }
+    if (minNum >= maxNum) {
+      setBudgetError('預算下限必須低於上限，請重新確認');
+      return;
+    }
+    setBudgetError('');
+
+    const formattedBudget = `預算 $${minNum.toLocaleString('zh-TW')} – $${maxNum.toLocaleString('zh-TW')}`;
     onAddWantedPost({
       title: title.trim(),
       category,
       subCategory,
       courseOrSpec: courseOrSpec.trim() || undefined,
-      budgetText,
+      budgetText: formattedBudget,
       preferredCondition,
       preferredLocation,
-      expiresAt,
+      expiresAt: hasDeadline ? expiresAt : '不限期',
       emailNotify,
       description:
         description.trim() ||
-        '徵求學長姐閒置好物，正心樓或誠愛樓皆可配合您的下課時間面交！',
+        '徵求學長姐閒置好物，校內公開場合皆可配合時間面交！',
     });
     setTitle('');
     setCourseOrSpec('');
@@ -84,12 +112,9 @@ export const WantedBoardView: React.FC<WantedBoardViewProps> = ({
               求購徵求專區
             </span>
             <h2 className="text-xl font-bold text-ink">
-              找不到需要的課本或宿舍家電？發布求購讓學長姐主動聯繫你
+              找不到需要的教材或宿舍用品？發布求購讓學長姐主動聯繫你
             </h2>
           </div>
-          <p className="text-xs text-ink-muted leading-relaxed">
-            買家可設定「需求有效期限」與「@csmu.edu.tw 信箱即時通知」，避免求購需求過期無人知曉；手邊剛好有閒置品的賣家可一鍵發起私訊報價。
-          </p>
         </div>
 
         <button
@@ -118,7 +143,7 @@ export const WantedBoardView: React.FC<WantedBoardViewProps> = ({
             新增徵求二手書 / 物品需求
           </h3>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-ink mb-1">
                 徵求物品名稱 / 書名 *
@@ -135,94 +160,89 @@ export const WantedBoardView: React.FC<WantedBoardViewProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-ink mb-1">
-                需求類別 *
+                期望預算區間 (NT$) *
               </label>
-              <select
-                value={category}
-                onChange={(e) => {
-                  const cat = e.target.value as Exclude<CategoryId, 'all'>;
-                  setCategory(cat);
-                  const found = CATEGORY_CONFIGS.find((c) => c.id === cat);
-                  if (found) setSubCategory(found.subCategories[0].name);
-                }}
-                className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-sm"
-              >
-                {CATEGORY_CONFIGS.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  value={budgetMin}
+                  onChange={(e) => {
+                    const v = e.target.value.replace(/\D/g, '');
+                    setBudgetMin(v);
+                    if (v !== '' && budgetMax !== '' && Number(v) >= Number(budgetMax)) {
+                      setBudgetError('預算下限必須低於上限');
+                    } else {
+                      setBudgetError('');
+                    }
+                  }}
+                  placeholder="下限（如 400）"
+                  className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-sm font-mono"
+                />
+                <span className="text-ink-muted font-bold shrink-0">–</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  value={budgetMax}
+                  onChange={(e) => {
+                    const v = e.target.value.replace(/\D/g, '');
+                    setBudgetMax(v);
+                    if (budgetMin !== '' && v !== '' && Number(budgetMin) >= Number(v)) {
+                      setBudgetError('預算下限必須低於上限');
+                    } else {
+                      setBudgetError('');
+                    }
+                  }}
+                  placeholder="上限（如 800）"
+                  className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-sm font-mono"
+                />
+              </div>
+              {budgetError && (
+                <p className="text-[11px] font-semibold text-terracotta mt-1">
+                  {budgetError}
+                </p>
+              )}
             </div>
 
             <div>
               <label className="block text-xs font-bold text-ink mb-1">
-                適用科目 / 規格說明
+                需求期限 *
               </label>
-              <input
-                type="text"
-                value={courseOrSpec}
-                onChange={(e) => setCourseOrSpec(e.target.value)}
-                placeholder="例如：大二必修生理學 / 雙層防燙"
-                className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-ink mb-1">
-                期望預算區間 *
-              </label>
-              <input
-                type="text"
-                required
-                value={budgetText}
-                onChange={(e) => setBudgetText(e.target.value)}
-                placeholder="例如：預算 $400 – $800"
-                className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-sm font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-ink mb-1">
-                需求有效期限（避免需求過期）*
-              </label>
-              <input
-                type="date"
-                required
-                value={expiresAt}
-                onChange={(e) => setExpiresAt(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-sm font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-ink mb-1">
-                偏好面交地點
-              </label>
-              <select
-                value={preferredLocation}
-                onChange={(e) => setPreferredLocation(e.target.value as MeetupLocation)}
-                className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-sm"
-              >
-                {CSMU_MEETUP_LOCATIONS.map((loc) => (
-                  <option key={loc} value={loc}>
-                    {loc}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-ink mb-1">
-                可接受之書況 / 新舊程度
-              </label>
-              <input
-                type="text"
-                value={preferredCondition}
-                onChange={(e) => setPreferredCondition(e.target.value)}
-                placeholder="例如：有螢光筆畫記可，無掉頁即可"
-                className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-sm"
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setHasDeadline(false)}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                    !hasDeadline
+                      ? 'bg-csmu text-white border-csmu'
+                      : 'bg-paper text-ink-muted border-paper-border hover:border-csmu'
+                  }`}
+                >
+                  不限期
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHasDeadline(true)}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                    hasDeadline
+                      ? 'bg-csmu text-white border-csmu'
+                      : 'bg-paper text-ink-muted border-paper-border hover:border-csmu'
+                  }`}
+                >
+                  設定期限
+                </button>
+                {hasDeadline && (
+                  <input
+                    type="date"
+                    required
+                    value={expiresAt}
+                    onChange={(e) => setExpiresAt(e.target.value)}
+                    className="flex-1 min-w-[140px] px-3 py-2 rounded-lg border border-paper-border bg-paper text-sm font-mono"
+                  />
+                )}
+              </div>
             </div>
           </div>
 
@@ -239,18 +259,7 @@ export const WantedBoardView: React.FC<WantedBoardViewProps> = ({
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-paper-border">
-            <label className="flex items-center gap-2 text-xs font-semibold text-csmu-dark cursor-pointer">
-              <input
-                type="checkbox"
-                checked={emailNotify}
-                onChange={(e) => setEmailNotify(e.target.checked)}
-                className="rounded text-csmu focus:ring-csmu w-4 h-4"
-              />
-              <Bell className="w-3.5 h-3.5" />
-              <span>開啟「賣家主動回應 ＆ 需求即將到期」校內信箱通知</span>
-            </label>
-
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-paper-border">
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -293,11 +302,10 @@ export const WantedBoardView: React.FC<WantedBoardViewProps> = ({
                     >
                       {post.status}
                     </span>
-                    <span className="font-semibold text-csmu">{post.subCategory}</span>
                   </div>
                   <span className="font-mono text-ink-faint flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5" />
-                    需求有效至 {post.expiresAt}
+                    {post.expiresAt === '不限期' ? '不限期' : `需求有效至 ${post.expiresAt}`}
                   </span>
                 </div>
 
@@ -307,13 +315,9 @@ export const WantedBoardView: React.FC<WantedBoardViewProps> = ({
                   <span className="px-2.5 py-1 rounded bg-paper border border-paper-border font-mono font-bold text-terracotta-dark">
                     {post.budgetText}
                   </span>
-                  {post.courseOrSpec && (
-                    <span className="px-2.5 py-1 rounded bg-paper border border-paper-border text-ink-muted">
-                      規格/科目：{post.courseOrSpec}
-                    </span>
-                  )}
-                  <span className="px-2.5 py-1 rounded bg-paper border border-paper-border text-ink-muted">
-                    接受狀況：{post.preferredCondition}
+                  <span className="px-2.5 py-1 rounded bg-paper border border-paper-border font-mono text-ink-muted flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-csmu" />
+                    {post.expiresAt === '不限期' ? '不限期' : `期限至 ${post.expiresAt}`}
                   </span>
                 </div>
 
@@ -325,14 +329,7 @@ export const WantedBoardView: React.FC<WantedBoardViewProps> = ({
               <div className="pt-3 border-t border-paper-border flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="space-y-0.5">
                   <p className="font-bold text-ink">
-                    求購同學：{post.requesterName}（{post.requesterDept}）
-                  </p>
-                  <p className="text-ink-muted flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-csmu" />
-                    偏好面交：{post.preferredLocation}
-                    {post.emailNotify && (
-                      <span className="ml-2 text-csmu font-medium">✓ 已開啟信箱通知</span>
-                    )}
+                    求購者：{post.requesterName}（{formatDeptGrade(post.requesterDept)}）
                   </p>
                 </div>
 
@@ -348,14 +345,25 @@ export const WantedBoardView: React.FC<WantedBoardViewProps> = ({
                     </button>
                   )}
 
-                  {post.status === '徵求中' && (
+                  {isMine && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveWantedPost(post.id)}
+                      className="px-3 py-2 rounded-lg border border-terracotta/40 bg-terracotta-light/40 hover:bg-terracotta-light text-terracotta-dark font-semibold flex items-center gap-1 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>下架此徵求</span>
+                    </button>
+                  )}
+
+                  {!isMine && post.status === '徵求中' && (
                     <button
                       type="button"
                       onClick={() => onRespondToWanted(post)}
                       className="px-3.5 py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white font-bold flex items-center gap-1.5 shadow-sm transition-colors"
                     >
                       <MessageSquare className="w-3.5 h-3.5" />
-                      <span>我有這件商品・主動回應 ({post.responsesCount})</span>
+                      <span>我有這件商品・主動回應</span>
                     </button>
                   )}
                 </div>

@@ -10,6 +10,7 @@ import {
   UserX,
   AlertTriangle,
   PackageX,
+  Leaf,
 } from 'lucide-react';
 import {
   AnnouncementBanner,
@@ -17,7 +18,7 @@ import {
   ReportCase,
   UserProfile,
 } from '../types';
-import { formatPrice } from '../utils/helpers';
+import { EsgImpactWorkbench } from './esg/EsgImpactWorkbench';
 
 interface AdminDashboardViewProps {
   reports: ReportCase[];
@@ -49,9 +50,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onDeleteAnnouncement,
   onReturnToMain,
 }) => {
-  const [activeTab, setActiveTab] = useState<'reports' | 'users' | 'broadcast'>(
-    'reports'
-  );
+  const [activeTab, setActiveTab] = useState<
+    'reports' | 'users' | 'broadcast' | 'esg'
+  >('reports');
 
   // Broadcast form states
   const [tag, setTag] = useState<AnnouncementBanner['tag']>('全站廣播');
@@ -82,39 +83,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   return (
     <section className="space-y-6">
-      {/* Admin Top Header */}
-      <div className="p-5 sm:p-6 rounded-xl bg-ink text-white flex flex-col md:flex-row md:items-center justify-between gap-4 border border-stone-800 shadow-xl">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded bg-terracotta text-white text-xs font-bold">
-              SYSTEM ADMIN CONSOLE
-            </span>
-            <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-stone-800 text-stone-300 border border-stone-700">
-              獨立後台網址：/admin
-            </span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-bold">
-            大慶拾物所｜管理員後台營運中心
-          </h2>
-          <p className="text-xs text-stone-300">
-            具備違規商品強制下架、帳號停權/警告機制、檢舉案件即時審核與全站首頁廣播公告發布功能。
-          </p>
-        </div>
-
-        {onReturnToMain && (
-          <button
-            type="button"
-            onClick={onReturnToMain}
-            className="px-4 py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0"
-          >
-            <span>返回前台二手交換平台</span>
-            <span>→</span>
-          </button>
-        )}
-      </div>
-
       {/* 4 Stat Overview Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="no-print grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-4 rounded-xl bg-paper-card border border-paper-border space-y-1">
           <span className="text-xs text-ink-muted">待審核檢舉案件</span>
           <div className="flex items-baseline justify-between">
@@ -159,7 +129,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       </div>
 
       {/* Admin Module Switcher */}
-      <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-bold pb-0.5">
+      <div className="no-print flex overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-bold pb-0.5">
           <button
             type="button"
             onClick={() => setActiveTab('reports')}
@@ -197,6 +167,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           >
             <Megaphone className="w-4 h-4" />
             <span>全站廣播發布 ({announcements.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('esg')}
+            className={`px-3 sm:px-4 py-2 rounded-lg flex items-center gap-1.5 shrink-0 transition-colors ${
+              activeTab === 'esg'
+                ? 'bg-csmu text-white shadow-sm'
+                : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
+            }`}
+          >
+            <Leaf className="w-4 h-4" />
+            <span>減廢成效估算（ESG 報告）</span>
           </button>
         </div>
 
@@ -479,6 +462,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
         </div>
       )}
+      {/* Tab 4: ESG Waste & Carbon Impact Estimation & Report */}
+      {activeTab === 'esg' && <EsgImpactWorkbench products={products} />}
     </section>
   );
 };

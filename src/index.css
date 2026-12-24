@@ -46,4 +46,89 @@
   scrollbar-width: none;
 }
 
+/* Brand Logo Loading Animations */
+@keyframes brand-logo-breathe {
+  0%, 100% {
+    transform: scale(0.94);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.03);
+    opacity: 1;
+  }
+}
+
+@keyframes brand-ring-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes brand-ring-ripple {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1.28);
+    opacity: 0;
+  }
+}
+
+.brand-logo-breathe {
+  animation: brand-logo-breathe 1.3s ease-in-out infinite;
+}
+
+.brand-ring-spin {
+  animation: brand-ring-spin 0.95s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+}
+
+.brand-ring-ripple {
+  animation: brand-ring-ripple 1.4s ease-out infinite;
+}
+
+/* Dedicated A4 Print Styling for ESG Impact Closing Report */
+@page {
+  size: A4 portrait;
+  margin: 12mm 12mm 14mm 12mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #1E201D !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  #esg-print-report {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+
+  .print-page-break {
+    page-break-before: always;
+    break-before: page;
+  }
+
+  .break-inside-avoid {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+}
+
 

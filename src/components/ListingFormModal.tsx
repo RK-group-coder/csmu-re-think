@@ -75,17 +75,15 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
     CATEGORY_CONFIGS.find((c) => c.id === category) || CATEGORY_CONFIGS[0];
 
   const [subCategory, setSubCategory] = useState<string>(
-    initialProduct?.subCategory || currentCategoryConfig.subCategories[0].name
+    initialProduct?.subCategory ||
+      (category === 'textbook' ? '' : currentCategoryConfig.name)
   );
 
   // Images (Max 8, drag-and-drop sortable, index 0 is cover)
   const [images, setImages] = useState<string[]>(
-    initialProduct?.images?.length
-      ? initialProduct.images
-      : ['https://images.unsplash.com/photo-1532012197267-da84d127e765?auto=format&fit=crop&w=900&q=80']
+    initialProduct?.images?.length ? initialProduct.images : []
   );
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
-  const [customImageUrl, setCustomImageUrl] = useState('');
 
   // Basic Fields
   const [title, setTitle] = useState(initialProduct?.title || '');
@@ -103,9 +101,23 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
   const [quantity, setQuantity] = useState<number>(initialProduct?.quantity || 1);
 
   // Urgent / Price drop
+  const formatLocalYmd = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  const todayStr = formatLocalYmd(new Date());
+  const maxUrgentDateObj = new Date();
+  maxUrgentDateObj.setMonth(maxUrgentDateObj.getMonth() + 3);
+  const maxUrgentDateStr = formatLocalYmd(maxUrgentDateObj);
+
   const [isUrgent, setIsUrgent] = useState<boolean>(initialProduct?.isUrgent || false);
   const [urgentReason, setUrgentReason] = useState<string>(
     initialProduct?.urgentReason || '畢業退宿出清'
+  );
+  const [urgentDeadline, setUrgentDeadline] = useState<string>(
+    initialProduct?.urgentDeadline || ''
   );
 
   // Textbook Structured Fields
@@ -126,12 +138,13 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
   // Expiry Date (Mandatory for Food & Cosmetics)
   const [expiryDate, setExpiryDate] = useState<string>(initialProduct?.expiryDate || '');
 
-  // Meetup Locations
+  // Meetup Location (single select)
   const [meetupLocations, setMeetupLocations] = useState<MeetupLocation[]>(
     initialProduct?.meetupLocations?.length
-      ? initialProduct.meetupLocations
-      : ['正心樓一樓郵局前', '誠愛樓一樓大廳']
+      ? [initialProduct.meetupLocations[0]]
+      : ['正心樓門口']
   );
+  const [customLocationInput, setCustomLocationInput] = useState('');
 
   // ISBN Scanner Modal state
   const [showIsbnScanner, setShowIsbnScanner] = useState(false);
@@ -147,13 +160,12 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
   const handleCategoryChange = (newCat: Exclude<CategoryId, 'all'>) => {
     setCategory(newCat);
     const cfg = CATEGORY_CONFIGS.find((c) => c.id === newCat);
-    if (cfg && cfg.subCategories.length > 0) {
-      setSubCategory(cfg.subCategories[0].name);
-      if (cfg.subCategories[0].isBookCrossing || newCat === 'charity') {
-        setPrice('0');
-        setNegotiable(false);
-      }
+    if (newCat === 'textbook') {
+      setSubCategory('');
+    } else if (cfg) {
+      setSubCategory(cfg.name);
     }
+    setIsBookCrossing(false);
   };
 
   const handleSubCategoryChange = (newSub: string) => {
@@ -253,10 +265,8 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
     setImages((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const toggleLocation = (loc: MeetupLocation) => {
-    setMeetupLocations((prev) =>
-      prev.includes(loc) ? prev.filter((l) => l !== loc) : [...prev, loc]
-    );
+  const selectLocation = (loc: MeetupLocation) => {
+    setMeetupLocations([loc]);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -268,7 +278,7 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
       return;
     }
     if (images.length === 0) {
-      setFormError('請至少上傳或選擇 1 張商品圖片（最多 8 張）');
+      setFormError('請至少上傳 1 張商品圖片（最多 8 張）');
       return;
     }
     if (price === '' || Number(price) < 0) {
@@ -276,7 +286,7 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
       return;
     }
     if (meetupLocations.length === 0) {
-      setFormError('請至少選擇一個中山醫校園面交地點偏好');
+      setFormError('請選擇一個面交地點');
       return;
     }
     if (mandatoryExpiry && !expiryDate) {
@@ -286,6 +296,16 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
     if (expiryDate && expiryCheck.isExpired) {
       setFormError('過期商品禁止上架！您填寫的有效日期早於今日，系統已攔截刊登。');
       return;
+    }
+    if (isUrgent) {
+      if (!urgentDeadline) {
+        setFormError('勾選「急售」請選擇急售截止日期（最長三個月內，時間一到自動下架）。');
+        return;
+      }
+      if (urgentDeadline < todayStr || urgentDeadline > maxUrgentDateStr) {
+        setFormError(`急售截止日期僅限今日起三個月內（${todayStr} 至 ${maxUrgentDateStr}）。`);
+        return;
+      }
     }
 
     onSaveProduct(
@@ -299,11 +319,15 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
         condition,
         quantity,
         category,
-        subCategory,
+        subCategory:
+          category === 'textbook'
+            ? subCategory.trim() || '不限科系/年級'
+            : currentCategoryConfig.name,
         status: initialProduct?.status || '上架中',
         meetupLocations,
         isUrgent,
         urgentReason: isUrgent ? urgentReason : undefined,
+        urgentDeadline: isUrgent ? urgentDeadline : undefined,
         college: category === 'textbook' ? college : undefined,
         department: category === 'textbook' ? department : undefined,
         courseName: category === 'textbook' ? courseName : undefined,
@@ -327,7 +351,7 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
               {initialProduct ? '編輯二手商品資訊' : '刊登二手商品 / 教科書 / 漂書物資'}
             </h2>
             <p className="text-[11px] sm:text-xs text-ink-muted">
-              支援最多 8 張圖片、ISBN 條碼掃描自動填表、食品/保養品效期檢核
+              支援最多 8 張圖片拖曳排序與首圖設定；如物品有有效期限請註明
             </p>
           </div>
           <button
@@ -341,87 +365,6 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6 flex-1">
-          {/* ISBN Barcode Quick Scanner Banner */}
-          <div className="p-4 rounded-xl bg-csmu-light/75 border border-csmu/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-2 text-sm font-bold text-csmu-dark">
-                <Barcode className="w-4 h-4" />
-                <span>教科書 ISBN 條碼掃描功能（手機鏡頭掃描自動填表）</span>
-              </div>
-              <p className="text-xs text-ink-muted">
-                要賣醫學、護理、物治或通識課本嗎？掃描書背 ISBN 條碼即可自動帶入書名、作者、版次、科目與原價！
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowIsbnScanner(!showIsbnScanner)}
-              className="px-4 py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 shadow-sm transition-colors"
-            >
-              <Camera className="w-4 h-4" />
-              <span>{showIsbnScanner ? '收起條碼掃描器' : '啟動 ISBN 條碼掃描'}</span>
-            </button>
-          </div>
-
-          {scanSuccessMessage && (
-            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-              <span>{scanSuccessMessage}</span>
-            </div>
-          )}
-
-          {/* Interactive Camera ISBN Barcode Viewfinder */}
-          {showIsbnScanner && (
-            <div className="p-4 rounded-xl bg-ink text-white space-y-4 border border-stone-700">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-mono text-emerald-400">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                  <span>CSMU ISBN BARCODE SCANNER ACTIVE (EAN-13 / ISBN-13)</span>
-                </div>
-                <span className="text-xs text-stone-400">點擊下方任一常用課本條碼模擬對焦掃描</span>
-              </div>
-
-              {/* Simulated Viewfinder Box */}
-              <div className="relative h-28 rounded-lg bg-stone-900 border border-stone-700 flex flex-col items-center justify-center overflow-hidden">
-                <div className="w-64 h-12 border-2 border-emerald-400/80 rounded flex items-center justify-center relative">
-                  <div className="absolute inset-x-2 h-0.5 bg-terracotta animate-pulse" />
-                  <span className="font-mono text-xs tracking-widest text-stone-300">
-                    {scanningIsbn ? '正在解析 ISBN 圖書資料庫...' : '||| |||| || ||||| ||| ||||'}
-                  </span>
-                </div>
-                <p className="text-[11px] text-stone-400 mt-2">
-                  將手機鏡頭對準書背右下角 978 開頭之 ISBN 條碼
-                </p>
-              </div>
-
-              {/* Quick Test Barcodes for CSMU Books */}
-              <div className="space-y-2">
-                <p className="text-xs text-stone-300 font-semibold">
-                  點擊模擬掃描中山醫熱門教科書條碼（自動填入書名、作者與原價）：
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {ISBN_DATABASE.map((book) => (
-                    <button
-                      key={book.isbn}
-                      type="button"
-                      onClick={() => handleApplyIsbnRecord(book.isbn)}
-                      className="p-2.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-600 text-left flex items-center justify-between gap-2 transition-colors"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-white truncate">{book.title}</p>
-                        <p className="text-[11px] text-stone-400 truncate">
-                          {book.department}｜作者：{book.author}｜原價 ${book.originalPrice}
-                        </p>
-                      </div>
-                      <span className="px-2 py-1 rounded bg-emerald-600 text-white font-mono text-[11px] shrink-0">
-                        掃描 {book.isbn.slice(-4)}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* Section 1: Product Images (5-8 photos, Drag & Drop, Set Cover) */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -444,6 +387,24 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
             </div>
 
             {/* Draggable Image Grid */}
+            {images.length === 0 ? (
+              <label className="block w-full p-8 rounded-xl border-2 border-dashed border-paper-border hover:border-csmu bg-paper text-center cursor-pointer transition-colors">
+                <Upload className="w-6 h-6 text-csmu mx-auto mb-2" />
+                <p className="text-xs font-bold text-ink">
+                  點擊從手機或電腦選擇商品照片上傳
+                </p>
+                <p className="text-[11px] text-ink-faint mt-1">
+                  最多可上傳 8 張實拍圖，第一張將自動設為首圖封面
+                </p>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+              </label>
+            ) : (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {images.map((imgUrl, idx) => (
                 <div
@@ -514,48 +475,10 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
                 </div>
               ))}
             </div>
-
-            {/* Quick Sample Photos & URL Input */}
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-ink-muted">快速帶入測試實拍圖：</span>
-              {SAMPLE_CAMPUS_PHOTOS.map((sample) => (
-                <button
-                  key={sample.label}
-                  type="button"
-                  disabled={images.length >= 8}
-                  onClick={() =>
-                    setImages((prev) => (prev.length < 8 ? [...prev, sample.url] : prev))
-                  }
-                  className="px-2.5 py-1 rounded bg-paper border border-paper-border hover:border-csmu text-ink-muted hover:text-ink disabled:opacity-40"
-                >
-                  + {sample.label}
-                </button>
-              ))}
-              <div className="flex items-center gap-1 ml-auto">
-                <input
-                  type="url"
-                  value={customImageUrl}
-                  onChange={(e) => setCustomImageUrl(e.target.value)}
-                  placeholder="或貼上圖片網址..."
-                  className="px-2.5 py-1 rounded border border-paper-border bg-paper text-xs w-40"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (customImageUrl.trim() && images.length < 8) {
-                      setImages((prev) => [...prev, customImageUrl.trim()]);
-                      setCustomImageUrl('');
-                    }
-                  }}
-                  className="px-2.5 py-1 rounded bg-paper-dark text-ink font-medium"
-                >
-                  新增
-                </button>
-              </div>
-            </div>
+            )}
           </div>
 
-          {/* Section 2: Structured Category & Subcategory */}
+          {/* Section 2: Structured Category & Textbook Target Dept/Grade */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-paper-border">
             <div>
               <label className="block text-xs font-bold text-ink mb-1.5">
@@ -576,113 +499,21 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-ink mb-1.5">
-                子分類 / 細項 *
-              </label>
-              <select
-                value={subCategory}
-                onChange={(e) => handleSubCategoryChange(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-lg border border-paper-border bg-paper text-sm font-medium text-ink focus:outline-none focus:border-csmu"
-              >
-                {currentCategoryConfig.subCategories.map((sub) => (
-                  <option key={sub.name} value={sub.name}>
-                    {sub.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {category === 'textbook' && (
+              <div>
+                <label className="block text-xs font-bold text-ink mb-1.5">
+                  適用科系/年級
+                </label>
+                <input
+                  type="text"
+                  value={subCategory}
+                  onChange={(e) => setSubCategory(e.target.value)}
+                  placeholder="例如：醫學系 大二、護理系 一年級、通識課程"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-paper-border bg-paper text-sm text-ink focus:outline-none focus:border-csmu"
+                />
+              </div>
+            )}
           </div>
-
-          {/* Conditional: Textbook Specific Fields */}
-          {category === 'textbook' && (
-            <div className="p-4 rounded-xl bg-paper border border-paper-border space-y-3">
-              <div className="text-xs font-bold text-csmu flex items-center justify-between">
-                <span>教科書 / 課業學習專屬結構化欄位</span>
-                <span className="text-ink-faint font-normal">讓同系學弟妹能依學院與科目精準搜尋</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs text-ink-muted mb-1">所屬學院</label>
-                  <select
-                    value={college}
-                    onChange={(e) => {
-                      const nextCol = e.target.value;
-                      setCollege(nextCol);
-                      const depts = CSMU_COLLEGES_MAP[nextCol] || [];
-                      if (depts[0]) setDepartment(depts[0]);
-                    }}
-                    className="w-full px-3 py-2 rounded border border-paper-border bg-paper-card text-xs font-medium"
-                  >
-                    {Object.keys(CSMU_COLLEGES_MAP).map((col) => (
-                      <option key={col} value={col}>
-                        {col}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs text-ink-muted mb-1">科系 / 通識學門</label>
-                  <select
-                    value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
-                    className="w-full px-3 py-2 rounded border border-paper-border bg-paper-card text-xs font-medium"
-                  >
-                    {(CSMU_COLLEGES_MAP[college] || []).map((dept) => (
-                      <option key={dept} value={dept}>
-                        {dept}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs text-ink-muted mb-1">科目名稱 *</label>
-                  <input
-                    type="text"
-                    value={courseName}
-                    onChange={(e) => setCourseName(e.target.value)}
-                    placeholder="例如：大體解剖學、生物統計學"
-                    className="w-full px-3 py-2 rounded border border-paper-border bg-paper-card text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs text-ink-muted mb-1">出版年份 / 版次</label>
-                  <input
-                    type="text"
-                    value={publishYearEdition}
-                    onChange={(e) => setPublishYearEdition(e.target.value)}
-                    placeholder="例如：2022年・第 8 版"
-                    className="w-full px-3 py-2 rounded border border-paper-border bg-paper-card text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs text-ink-muted mb-1">作者</label>
-                  <input
-                    type="text"
-                    value={author}
-                    onChange={(e) => setAuthor(e.target.value)}
-                    placeholder="例如：Frank H. Netter"
-                    className="w-full px-3 py-2 rounded border border-paper-border bg-paper-card text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs text-ink-muted mb-1">ISBN 國際標準書號</label>
-                  <input
-                    type="text"
-                    value={isbn}
-                    onChange={(e) => setIsbn(e.target.value)}
-                    placeholder="978..."
-                    className="w-full px-3 py-2 rounded border border-paper-border bg-paper-card text-xs font-mono"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
 
           {/* Conditional: Expiry Date (Mandatory for Food & Cosmetics) */}
           {(mandatoryExpiry || expiryDate) && (
@@ -780,100 +611,6 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-ink mb-1">
-                  預售價 (NT$) *
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  required
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  placeholder="必填，免費填 0"
-                  className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-sm font-mono font-bold text-terracotta-dark"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-ink-muted mb-1">
-                  購入原價 (選填)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={originalPrice}
-                  onChange={(e) => setOriginalPrice(e.target.value)}
-                  placeholder="選填，顯示折扣比對"
-                  className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-sm font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-ink mb-1">
-                  新舊程度 *
-                </label>
-                <select
-                  value={condition}
-                  onChange={(e) => setCondition(e.target.value as ItemCondition)}
-                  className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-sm"
-                >
-                  <option value="全新未拆">全新未拆</option>
-                  <option value="九成新">九成新</option>
-                  <option value="八成新">八成新</option>
-                  <option value="有使用痕跡/畫記">有使用痕跡/畫記</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-ink mb-1">
-                  商品數量 *
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={99}
-                  value={quantity}
-                  onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))}
-                  className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-sm font-mono"
-                />
-              </div>
-            </div>
-
-            {/* Toggles: Negotiable & Urgent Sale */}
-            <div className="flex flex-wrap items-center gap-6 pt-1">
-              <label className="flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={negotiable}
-                  onChange={(e) => setNegotiable(e.target.checked)}
-                  className="rounded border-paper-border text-csmu focus:ring-csmu w-4 h-4"
-                />
-                <span>接受買家小幅議價</span>
-              </label>
-
-              <label className="flex items-center gap-2 text-xs font-semibold text-terracotta-dark cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isUrgent}
-                  onChange={(e) => setIsUrgent(e.target.checked)}
-                  className="rounded border-paper-border text-terracotta focus:ring-terracotta w-4 h-4"
-                />
-                <span>列入首頁「急售 / 降價專區」</span>
-              </label>
-
-              {isUrgent && (
-                <input
-                  type="text"
-                  value={urgentReason}
-                  onChange={(e) => setUrgentReason(e.target.value)}
-                  placeholder="急售標籤（如：月底退宿急售）"
-                  className="px-3 py-1 rounded border border-terracotta/40 bg-terracotta-light/40 text-xs text-terracotta-dark font-medium"
-                />
-              )}
-            </div>
-
             <div>
               <label className="block text-xs font-bold text-ink mb-1.5">
                 商品詳細描述（書況畫記說明、配件、可面交時段）*
@@ -886,21 +623,88 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
                 className="w-full px-3.5 py-2.5 rounded-lg border border-paper-border bg-paper text-sm text-ink focus:outline-none focus:border-csmu"
               />
             </div>
+
+            <div className="max-w-xs">
+              <label className="block text-xs font-bold text-ink mb-1">
+                預售價 (NT$) *
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                required
+                value={price}
+                onChange={(e) => setPrice(e.target.value.replace(/[^0-9]/g, ''))}
+                placeholder="必填，免費填 0"
+                className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-sm font-mono font-bold text-terracotta-dark focus:outline-none focus:border-csmu"
+              />
+            </div>
+
+            {/* Toggles: Negotiable & Urgent Sale */}
+            <div className="space-y-2.5 pt-1">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                <label className="flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={negotiable}
+                    onChange={(e) => setNegotiable(e.target.checked)}
+                    className="rounded border-paper-border text-csmu focus:ring-csmu w-4 h-4"
+                  />
+                  <span>接受買家小幅議價</span>
+                </label>
+
+                <label className="flex items-center gap-2 text-xs font-semibold text-terracotta-dark cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isUrgent}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setIsUrgent(next);
+                      if (next && !urgentDeadline) {
+                        setUrgentDeadline(maxUrgentDateStr);
+                      }
+                    }}
+                    className="rounded border-paper-border text-terracotta focus:ring-terracotta w-4 h-4"
+                  />
+                  <span>標記為「急售」</span>
+                </label>
+
+                {isUrgent && (
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-terracotta-dark">
+                    <span>至</span>
+                    <input
+                      type="date"
+                      required
+                      min={todayStr}
+                      max={maxUrgentDateStr}
+                      value={urgentDeadline}
+                      onChange={(e) => setUrgentDeadline(e.target.value)}
+                      className="px-2.5 py-1 rounded border border-terracotta/50 bg-white text-xs font-mono text-ink focus:outline-none focus:border-terracotta"
+                    />
+                  </label>
+                )}
+              </div>
+
+              {isUrgent && (
+                <p className="text-[11px] text-terracotta-dark bg-terracotta-light/50 border border-terracotta/25 rounded-lg px-3 py-1.5">
+                  ※ 急售截止日期僅限選擇三個月內（最晚至 <span className="font-mono font-bold">{maxUrgentDateStr}</span>），時間一到系統將自動下架此商品。
+                </p>
+              )}
+            </div>
           </div>
 
-          {/* Section 4: Meetup Locations */}
-          <div className="space-y-2 pt-2 border-t border-paper-border">
+          {/* Section 4: Meetup Location (Single Select) */}
+          <div className="space-y-2.5 pt-2 border-t border-paper-border">
             <label className="block text-xs font-bold text-ink">
-              4. 交易地點偏好（可複選中山醫校園與大慶周邊公開地標）*
+              4. 期望交易地點（單選，或自行新增面交地點）*
             </label>
             <div className="flex flex-wrap gap-2">
-              {CSMU_MEETUP_LOCATIONS.map((loc) => {
-                const selected = meetupLocations.includes(loc);
+              {Array.from(new Set([...CSMU_MEETUP_LOCATIONS, ...meetupLocations])).map((loc) => {
+                const selected = meetupLocations[0] === loc;
                 return (
                   <button
                     key={loc}
                     type="button"
-                    onClick={() => toggleLocation(loc)}
+                    onClick={() => selectLocation(loc)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-colors ${
                       selected
                         ? 'bg-csmu text-white border-csmu'
@@ -912,6 +716,39 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
                   </button>
                 );
               })}
+            </div>
+
+            <div className="flex items-center gap-2 max-w-md pt-0.5">
+              <input
+                type="text"
+                value={customLocationInput}
+                onChange={(e) => setCustomLocationInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const trimmed = customLocationInput.trim();
+                    if (trimmed) {
+                      setMeetupLocations([trimmed]);
+                      setCustomLocationInput('');
+                    }
+                  }
+                }}
+                placeholder="自行輸入其他面交地點（例如：大慶捷運站出口）"
+                className="flex-1 px-3 py-1.5 rounded-lg border border-paper-border bg-paper text-xs text-ink focus:outline-none focus:border-csmu"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const trimmed = customLocationInput.trim();
+                  if (trimmed) {
+                    setMeetupLocations([trimmed]);
+                    setCustomLocationInput('');
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg border border-csmu bg-csmu-light hover:bg-csmu text-csmu hover:text-white text-xs font-bold transition-colors shrink-0"
+              >
+                + 新增地點
+              </button>
             </div>
           </div>
 

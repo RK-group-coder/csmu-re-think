@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { uploadImageToSupabase } from '../lib/supabase';
 import {
   X,
@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { ChatThread, ListingStatus, Product, UserProfile } from '../types';
 import { QUICK_CHAT_PHRASES } from '../data/csmuData';
-import { detectExternalLinkOrRisk, formatPrice } from '../utils/helpers';
+import { detectExternalLinkOrRisk, formatDeptGrade, formatPrice } from '../utils/helpers';
 
 interface ChatDrawerModalProps {
   threads: ChatThread[];
@@ -40,17 +40,6 @@ interface ChatDrawerModalProps {
   ) => void;
 }
 
-const SAMPLE_DETAIL_IMAGES = [
-  {
-    label: '傳送書本內頁畫記實拍',
-    url: 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    label: '傳送商品背面/配件細節照',
-    url: 'https://images.unsplash.com/photo-1585790050230-5dd28404ccb9?auto=format&fit=crop&w=800&q=80',
-  },
-];
-
 export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
   threads,
   activeThreadId,
@@ -66,12 +55,29 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
   onOpenReportModal,
 }) => {
   const [inputText, setInputText] = useState('');
-  const [showPhotoPicker, setShowPhotoPicker] = useState(false);
   // On mobile, allow toggling between thread list and active chat view
   const [mobileShowList, setMobileShowList] = useState(false);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
 
   const activeThread =
     threads.find((t) => t.id === activeThreadId) || threads[0] || null;
+
+  const scrollToLatestMessage = (smooth = false) => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: smooth ? 'smooth' : 'auto',
+    });
+  };
+
+  useEffect(() => {
+    if (!activeThread) return;
+    const raf = window.requestAnimationFrame(() => {
+      scrollToLatestMessage(true);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeThread?.id, activeThread?.messages.length, mobileShowList]);
 
   const activeProduct = activeThread
     ? allProducts.find((p) => p.id === activeThread.productId)
@@ -104,20 +110,13 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
     onSendMessage(activeThread.id, phrase);
   };
 
-  const handleSendPhoto = (url: string, label: string) => {
-    if (!activeThread) return;
-    onSendMessage(activeThread.id, `[已傳送圖片：${label}]`, url);
-    setShowPhotoPicker(false);
-  };
-
   const handleLocalPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !activeThread) return;
     try {
       const url = await uploadImageToSupabase(file, 'chats');
       if (url) {
-        onSendMessage(activeThread.id, '[已傳送商品細節照片]', url);
-        setShowPhotoPicker(false);
+        onSendMessage(activeThread.id, '[已傳送照片]', url);
       }
     } catch {
       // ignore failed upload
@@ -159,7 +158,7 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
         <div className="px-3.5 sm:px-4 py-1.5 sm:py-2 bg-amber-100/90 border-b border-amber-300 text-amber-950 text-[11px] sm:text-xs flex items-center gap-1.5 font-medium shrink-0">
           <ShieldAlert className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-terracotta shrink-0" />
           <span className="truncate">
-            防詐警示：請勿點擊外部點數卡或假賣貨便連結，建議正心樓/誠愛樓/杏樓公開面交。
+            防詐警示：請謹慎點擊外部點數卡或假賣貨便連結，建議選擇校內地點交易。
           </span>
         </div>
 
@@ -211,22 +210,19 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                           className="w-12 h-12 rounded object-cover border border-paper-border shrink-0"
                         />
                       )}
-                      <div className="min-w-0 flex-1 space-y-1">
+                      <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex items-center justify-between gap-1">
                           <span className="text-xs font-bold text-ink truncate">
-                            {otherUser?.name || '同學'}
-                            <span className="font-normal text-ink-muted ml-1">
-                              ({t.sellerId === currentUser.id ? '買家' : '賣家'})
-                            </span>
+                            {otherUser?.nickname || otherUser?.name || '同學'}
                           </span>
                           <span className="text-[10px] font-mono text-ink-faint shrink-0">
                             {t.updatedAt}
                           </span>
                         </div>
 
-                        {prod && (
-                          <p className="text-[11px] font-semibold text-csmu truncate">
-                            {prod.title}
+                        {otherUser?.department && (
+                          <p className="text-[11px] font-medium text-csmu truncate">
+                            {formatDeptGrade(otherUser.department)}
                           </p>
                         )}
 
@@ -275,7 +271,8 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                           {formatPrice(activeProduct.price)}
                         </span>
                         <span className="text-ink-muted truncate">
-                          ｜{partnerUser.name}（{partnerUser.department.split('・').pop()}）
+                          ｜{partnerUser.nickname}
+                          {partnerUser.department ? `（${formatDeptGrade(partnerUser.department)}）` : ''}
                         </span>
                       </div>
                     </div>
@@ -285,24 +282,6 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                   <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
                     {isSellerInActiveThread && activeProduct.status !== '已售出' && (
                       <>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onChangeProductStatus(
-                              activeProduct.id,
-                              activeProduct.status === '保留中' ? '上架中' : '保留中',
-                              partnerUser.id
-                            )
-                          }
-                          className={`px-2 sm:px-2.5 py-1 sm:py-1.5 rounded text-[11px] sm:text-xs font-semibold border shrink-0 ${
-                            activeProduct.status === '保留中'
-                              ? 'bg-amber-800 text-white border-amber-800'
-                              : 'bg-paper-card text-ink border-paper-border hover:border-csmu'
-                          }`}
-                        >
-                          {activeProduct.status === '保留中' ? '取消保留' : '設為保留中'}
-                        </button>
-
                         <button
                           type="button"
                           onClick={() => {
@@ -353,7 +332,10 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                 </div>
 
                 {/* Messages Stream */}
-                <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 bg-paper/40">
+                <div
+                  ref={messagesContainerRef}
+                  className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 bg-paper/40"
+                >
                   {activeThread.messages.map((msg) => {
                     const isMine = msg.senderId === currentUser.id;
                     const riskCheck = detectExternalLinkOrRisk(msg.text);
@@ -378,6 +360,7 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                             <img
                               src={msg.imageUrl}
                               alt="細節照片"
+                              onLoad={() => scrollToLatestMessage(false)}
                               className="mt-2 rounded-lg max-h-44 object-cover border border-white/20"
                             />
                           )}
@@ -436,40 +419,6 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                   ))}
                 </div>
 
-                {/* Photo Picker Popover */}
-                {showPhotoPicker && (
-                  <div className="px-3.5 py-2.5 bg-paper-muted border-t border-paper-border flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <label className="px-2.5 py-1.5 rounded bg-csmu text-white font-semibold cursor-pointer hover:bg-csmu-dark">
-                        上傳手機照片
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleLocalPhotoUpload}
-                          className="hidden"
-                        />
-                      </label>
-                      {SAMPLE_DETAIL_IMAGES.map((img) => (
-                        <button
-                          key={img.label}
-                          type="button"
-                          onClick={() => handleSendPhoto(img.url, img.label)}
-                          className="px-2 py-1.5 rounded bg-paper-card border border-paper-border hover:border-csmu text-ink text-[11px]"
-                        >
-                          {img.label}
-                        </button>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowPhotoPicker(false)}
-                      className="text-ink-muted hover:text-ink"
-                    >
-                      關閉
-                    </button>
-                  </div>
-                )}
-
                 {/* Live typing external link warning */}
                 {(liveInputRisk.hasUrl || liveInputRisk.hasScamKeyword) && (
                   <div className="px-3.5 py-1.5 bg-amber-100 text-amber-950 text-[11px] sm:text-xs font-medium flex items-center gap-1.5 border-t border-amber-300">
@@ -483,19 +432,23 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                   onSubmit={handleSend}
                   className="p-2.5 sm:p-3 bg-paper-card border-t border-paper-border flex items-center gap-2 shrink-0"
                 >
-                  <button
-                    type="button"
-                    onClick={() => setShowPhotoPicker(!showPhotoPicker)}
-                    className="p-2 sm:p-2.5 rounded-lg border border-paper-border text-ink-muted hover:text-csmu hover:border-csmu transition-colors shrink-0"
-                    title="傳送商品細節圖片"
+                  <label
+                    className="p-2 sm:p-2.5 rounded-lg border border-paper-border text-ink-muted hover:text-csmu hover:border-csmu transition-colors shrink-0 cursor-pointer"
+                    title="從相簿選擇照片傳送"
                   >
                     <ImageIcon className="w-4 h-4" />
-                  </button>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLocalPhotoUpload}
+                      className="hidden"
+                    />
+                  </label>
                   <input
                     type="text"
                     value={inputText}
                     onChange={(e) => setInputText(e.target.value)}
-                    placeholder="輸入私訊約正心樓/杏樓面交..."
+                    placeholder="輸入私訊內容..."
                     className="flex-1 px-3 py-2 sm:py-2.5 rounded-lg border border-paper-border bg-paper text-xs sm:text-sm focus:outline-none focus:border-csmu min-w-0"
                   />
                   <button

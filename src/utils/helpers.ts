@@ -41,7 +41,7 @@ export function getExpiryStatus(expiryDate?: string): ExpiryCheckResult {
       isExpired: false,
       isExpiringSoon: true,
       daysLeft,
-      badgeText: `即期警示標籤｜效期剩 ${daysLeft} 天 (${expiryDate})`,
+      badgeText: `僅剩 ${daysLeft} 天 (${expiryDate})`,
     };
   }
 
@@ -54,11 +54,7 @@ export function getExpiryStatus(expiryDate?: string): ExpiryCheckResult {
   };
 }
 
-export function isExpiryMandatory(category: Exclude<CategoryId, 'all'>, subCategory: string): boolean {
-  if (category === 'food') return true;
-  if (category === 'daily_dorm' && (subCategory.includes('彩妝') || subCategory.includes('保養品'))) {
-    return true;
-  }
+export function isExpiryMandatory(_category: Exclude<CategoryId, 'all'>, _subCategory: string): boolean {
   return false;
 }
 
@@ -93,5 +89,13 @@ export function detectExternalLinkOrRisk(text: string): {
 export function formatPrice(price: number): string {
   if (price === 0) return '免費贈與 $0';
   return `NT$ ${price.toLocaleString('zh-TW')}`;
+}
+
+export function formatDeptGrade(department?: string): string {
+  if (!department) return '';
+  return department
+    .replace(/^[^・｜]+學院[・｜]\s*/, '')
+    .replace(/^行政單位[・｜]\s*/, '')
+    .trim();
 }
 

@@ -8,8 +8,11 @@ import {
   ShieldAlert,
   CheckCircle2,
   MapPin,
+  ImagePlus,
+  Loader2,
 } from 'lucide-react';
 import { Product, ReportReason, UserProfile } from '../types';
+import { uploadImageToSupabase } from '../lib/supabase';
 
 interface MutualReviewModalProps {
   product: Product;
@@ -23,7 +26,8 @@ interface MutualReviewModalProps {
     rating: number,
     comment: string,
     tags: string[],
-    role: '買家評價賣家' | '賣家評價買家'
+    role: '買家評價賣家' | '賣家評價買家',
+    images?: string[]
   ) => void;
   onSubmitDisputeReport: (
     product: Product,
@@ -32,15 +36,6 @@ interface MutualReviewModalProps {
     details: string
   ) => void;
 }
-
-const POSITIVE_TAGS = [
-  '準時守信',
-  '書況如實',
-  '正心樓面交順利',
-  '回覆迅速',
-  '自備零錢',
-  '效期透明',
-];
 
 export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
   product,
@@ -52,13 +47,28 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
 }) => {
   const [mode, setMode] = useState<'review' | 'dispute'>('review');
   const [rating, setRating] = useState<number>(5);
-  const [selectedTags, setSelectedTags] = useState<string[]>([
-    '準時守信',
-    '正心樓面交順利',
-  ]);
-  const [comment, setComment] = useState<string>(
-    '面交非常準時，商品狀況跟描述完全一致，推薦的中山醫好同學！'
-  );
+  const [comment, setComment] = useState<string>('');
+  const [reviewImages, setReviewImages] = useState<string[]>([]);
+  const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    const remaining = 4 - reviewImages.length;
+    if (remaining <= 0) return;
+
+    setIsUploadingPhotos(true);
+    try {
+      const selected = Array.from(files).slice(0, remaining);
+      const urls = await Promise.all(
+        selected.map((file) => uploadImageToSupabase(file, 'reviews'))
+      );
+      setReviewImages((prev) => [...prev, ...urls]);
+    } finally {
+      setIsUploadingPhotos(false);
+      e.target.value = '';
+    }
+  };
 
   // Dispute fields (未完成交易 / 守時紀錄)
   const [disputeType, setDisputeType] = useState<string>('放鳥 / 未到（約定時間未出現）');
@@ -69,12 +79,6 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
     ? '賣家評價買家'
     : '買家評價賣家';
 
-  const toggleTag = (tag: string) => {
-    setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
-    );
-  };
-
   const handleReviewSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (mode === 'review') {
@@ -84,8 +88,9 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
         product.title,
         rating,
         comment.trim() || '交易愉快，準時守信！',
-        selectedTags,
-        roleLabel
+        [],
+        roleLabel,
+        reviewImages
       );
       onClose();
     } else {
@@ -153,7 +158,7 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
           {/* Target User Summary */}
           <div className="p-3 rounded-lg bg-paper border border-paper-border">
             <p className="text-xs font-bold text-ink">
-              對象：{targetUser.name}（{targetUser.department}）
+              對象：{targetUser.nickname}
             </p>
             <p className="text-[11px] text-ink-muted">{roleLabel}</p>
           </div>
@@ -188,29 +193,6 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
                 </div>
               </div>
 
-              {/* Quick Tags */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-ink">
-                  誠信與守時印象標籤（可複選）
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {POSITIVE_TAGS.map((tag) => (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => toggleTag(tag)}
-                      className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
-                        selectedTags.includes(tag)
-                          ? 'bg-csmu text-white border-csmu'
-                          : 'bg-paper text-ink-muted border-paper-border'
-                      }`}
-                    >
-                      {tag}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               {/* Comment */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-ink">
@@ -223,6 +205,63 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
                   placeholder="寫下對這次面交體驗的評價..."
                   className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-sm text-ink"
                 />
+              </div>
+
+              {/* Optional Review Photos */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold text-ink">
+                    附上照片（選填，最多 4 張）
+                  </label>
+                  <span className="text-[11px] font-mono text-ink-faint">
+                    {reviewImages.length} / 4
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {reviewImages.map((imgUrl, idx) => (
+                    <div
+                      key={idx}
+                      className="relative w-16 h-16 rounded-lg overflow-hidden border border-paper-border bg-paper-muted"
+                    >
+                      <img
+                        src={imgUrl}
+                        alt={`評價照片 ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReviewImages((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-ink/80 text-white flex items-center justify-center hover:bg-terracotta transition-colors"
+                        title="移除照片"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+
+                  {reviewImages.length < 4 && (
+                    <label className="w-16 h-16 rounded-lg border-2 border-dashed border-paper-border hover:border-csmu bg-paper flex flex-col items-center justify-center gap-1 cursor-pointer text-ink-muted hover:text-csmu transition-colors">
+                      {isUploadingPhotos ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <>
+                          <ImagePlus className="w-4 h-4" />
+                          <span className="text-[10px] font-semibold">上傳</span>
+                        </>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={handlePhotoUpload}
+                        disabled={isUploadingPhotos}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
               </div>
             </>
           ) : (
@@ -308,10 +347,11 @@ const REPORT_REASONS: ReportReason[] = [
   '黃牛票券',
   '違禁品 (藥品 / 煙酒)',
   '假貨 / 盜版影印書',
-  '過期食品 / 保養品',
+  '食品 / 彩妝保養品',
   '放鳥 / 未到 / 詐騙行為',
   '描述不符 / 臨時惡意殺價',
   '違規商業廣告',
+  '其他',
 ];
 
 export const ReportModal: React.FC<ReportModalProps> = ({

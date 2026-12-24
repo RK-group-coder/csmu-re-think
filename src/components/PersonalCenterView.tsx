@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Package,
   Heart,
@@ -22,7 +22,7 @@ import {
   Product,
   UserProfile,
 } from '../types';
-import { formatPrice } from '../utils/helpers';
+import { formatPrice, formatDeptGrade } from '../utils/helpers';
 import { CATEGORY_CONFIGS } from '../data/csmuData';
 import { ProductCard } from './ProductCard';
 
@@ -45,7 +45,7 @@ interface PersonalCenterViewProps {
   onOpenPublicProfile: (userId: string) => void;
   onAddSubscription: (keyword: string, categoryFilter: string) => void;
   onRemoveSubscription: (subId: string) => void;
-  onUpdateProfile: (nickname: string, department: string) => void;
+  onUpdateProfile: (nickname: string, department: string, bio?: string) => void;
   onToggleGoogleVerify: () => void;
 }
 
@@ -71,12 +71,17 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
     'listings' | 'favorites' | 'subscriptions' | 'settings'
   >(initialTab);
 
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
   const [statusFilter, setStatusFilter] = useState<'全部' | ListingStatus>('全部');
   const [newKeyword, setNewKeyword] = useState('');
   const [newCatFilter, setNewCatFilter] = useState('教科書 / 課業學習');
 
   const [nicknameInput, setNicknameInput] = useState(currentUser.nickname);
-  const [deptInput, setDeptInput] = useState(currentUser.department);
+  const [deptInput, setDeptInput] = useState(formatDeptGrade(currentUser.department));
+  const [bioInput, setBioInput] = useState(currentUser.bio || '');
   const [savedNotice, setSavedNotice] = useState(false);
 
   const myProducts = allProducts.filter((p) => p.sellerId === currentUser.id);
@@ -96,7 +101,11 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdateProfile(nicknameInput.trim() || currentUser.name, deptInput.trim());
+    onUpdateProfile(
+      nicknameInput.trim() || currentUser.name,
+      deptInput.trim(),
+      bioInput.trim() || undefined
+    );
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2500);
   };
@@ -112,12 +121,12 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
               ({currentUser.email}｜學號 {currentUser.studentIdMasked})
             </span>
           </div>
-          <p className="text-xs text-ink-muted">{currentUser.department}</p>
+          <p className="text-xs text-ink-muted">{formatDeptGrade(currentUser.department)}</p>
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             {currentUser.isGoogleVerified ? (
               <span className="px-2.5 py-0.5 rounded bg-csmu-light text-csmu text-xs font-bold flex items-center gap-1">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                已完成 CSMU Google 帳號驗證（具備買家＋賣家完整權限）
+                已完成 Google 帳號驗證
               </span>
             ) : (
               <span className="px-2.5 py-0.5 rounded bg-amber-100 text-amber-900 text-xs font-bold flex items-center gap-1">
@@ -214,7 +223,7 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
-              {(['全部', '上架中', '保留中', '已售出', '已下架'] as const).map((st) => (
+              {(['全部', '上架中', '已售出', '已下架'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
@@ -271,8 +280,6 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
                           className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                             prod.status === '上架中'
                               ? 'bg-csmu text-white'
-                              : prod.status === '保留中'
-                              ? 'bg-amber-800 text-white'
                               : 'bg-stone-700 text-white'
                           }`}
                         >
@@ -295,7 +302,7 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
 
                   {/* Seller Quick Status Switcher */}
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    {(['上架中', '保留中', '已售出', '已下架'] as ListingStatus[]).map(
+                    {(['上架中', '已售出', '已下架'] as ListingStatus[]).map(
                       (st) => (
                         <button
                           key={st}
@@ -499,13 +506,26 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-ink mb-1">
-                所屬學院與科系年級
+                科系與年級
               </label>
               <input
                 type="text"
                 value={deptInput}
                 onChange={(e) => setDeptInput(e.target.value)}
                 className="w-full px-3.5 py-2 rounded-lg border border-paper-border bg-paper text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-ink mb-1">
+                自我介紹（選填）
+              </label>
+              <textarea
+                rows={3}
+                value={bioInput}
+                onChange={(e) => setBioInput(e.target.value)}
+                placeholder="可簡單介紹自己、常出沒的面交時段或交易習慣（非必填）..."
+                className="w-full px-3.5 py-2 rounded-lg border border-paper-border bg-paper text-sm text-ink focus:outline-none focus:border-csmu"
               />
             </div>
 
@@ -521,45 +541,20 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
             </button>
           </form>
 
-          {/* Right: Google Account Verification & Role Matrix */}
-          <div className="lg:col-span-6 p-5 rounded-xl bg-paper-card border border-paper-border space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-ink">
-                Google 帳號驗證與買賣家權限矩陣
-              </h3>
-              <button
-                type="button"
-                onClick={onToggleGoogleVerify}
-                className="px-3 py-1.5 rounded-lg border border-paper-border bg-paper hover:border-csmu text-xs font-semibold"
-              >
-                {currentUser.isGoogleVerified
-                  ? '模擬切換為「未完成賣家驗證」'
-                  : '一鍵完成 Google 帳號驗證'}
-              </button>
-            </div>
+          {/* Right: Linked Google Account Info */}
+          <div className="lg:col-span-6 p-5 rounded-xl bg-paper-card border border-paper-border space-y-3">
+            <h3 className="text-base font-bold text-ink">
+              登入的 Google 帳號
+            </h3>
 
-            <div className="p-4 rounded-lg bg-paper border border-paper-border space-y-3 text-xs">
-              <div className="flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-csmu shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-bold text-ink">買家權限（基礎驗證）</p>
-                  <p className="text-ink-muted mt-0.5">
-                    瀏覽商品、收藏商品、公開留言提問、站內私訊賣家、發布求購、關鍵字訂閱、對賣家進行 1~5 星評價。
-                  </p>
-                </div>
+            <div className="p-4 rounded-lg bg-paper border border-paper-border space-y-2 text-xs">
+              <div className="flex items-center gap-2 text-ink">
+                <ShieldCheck className="w-4 h-4 text-csmu shrink-0" />
+                <span className="font-mono text-sm font-bold">{currentUser.email}</span>
               </div>
-
-              <div className="flex items-start gap-2.5 pt-2 border-t border-paper-border">
-                <ShieldCheck className="w-4 h-4 text-csmu shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-bold text-ink">
-                    賣家權限（已完成 CSMU Google 帳號驗證：{currentUser.email}）
-                  </p>
-                  <p className="text-ink-muted mt-0.5">
-                    具備買家所有功能，並新增「商品上架（支援 ISBN 掃描與圖片拖曳排序）、編輯商品、切換保留中、下架、標記已售出並邀請買家互評」完整權限。
-                  </p>
-                </div>
-              </div>
+              <p className="text-ink-muted">
+                已透過 Google 帳號登入，所有註冊使用者皆具備完整買家與賣家功能。
+              </p>
             </div>
           </div>
         </div>

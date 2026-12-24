@@ -13,7 +13,7 @@ export const STORAGE_BUCKET = 'csmu-images';
 
 export async function uploadImageToSupabase(
   file: File,
-  folder: 'products' | 'chats' = 'products'
+  folder: 'products' | 'chats' | 'reviews' = 'products'
 ): Promise<string> {
   if (!supabase) {
     return fileToDataUrl(file);

@@ -16,27 +16,20 @@ export type ItemCondition =
 
 export type ListingStatus =
   | '上架中'
-  | '保留中'
   | '已售出'
   | '已下架';
 
-export type MeetupLocation =
-  | '正心樓一樓郵局前'
-  | '誠愛樓一樓大廳'
-  | '張啟華紀念圖書館前'
-  | '杏樓(學餐/宿舍門口)'
-  | '大慶捷運站1號出口'
-  | '附設醫院汝川大樓連通道'
-  | '實驗大樓門口';
+export type MeetupLocation = string;
 
 export type ReportReason =
   | '黃牛票券'
   | '違禁品 (藥品 / 煙酒)'
   | '假貨 / 盜版影印書'
-  | '過期食品 / 保養品'
+  | '食品 / 彩妝保養品'
   | '放鳥 / 未到 / 詐騙行為'
   | '描述不符 / 臨時惡意殺價'
-  | '違規商業廣告';
+  | '違規商業廣告'
+  | '其他';
 
 export interface QAItem {
   id: string;
@@ -59,6 +52,7 @@ export interface ReviewItem {
   productTitle: string;
   rating: number; // 1 ~ 5
   comment: string;
+  images?: string[];
   tags: string[]; // e.g. ['準時守信', '書況如實', '正心樓面交順利']
   createdAt: string;
 }
@@ -70,6 +64,7 @@ export interface UserProfile {
   email: string;
   department: string;
   grade: string;
+  bio?: string; // 自我介紹（非必填）
   studentIdMasked: string;
   avatar: string;
   isGoogleVerified: boolean;
@@ -103,6 +98,7 @@ export interface Product {
   meetupLocations: MeetupLocation[];
   isUrgent?: boolean;
   urgentReason?: string;
+  urgentDeadline?: string; // YYYY-MM-DD (最長三個月內，到期自動下架)
   createdAt: string;
   likes: number;
   likedByMe?: boolean;

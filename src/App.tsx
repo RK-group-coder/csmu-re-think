@@ -1,5 +1,32 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from './lib/supabase';
+import { dispatchNotificationEmail } from './lib/emailApi';
+import {
+  CAMPUS_SITES,
+  RouteMode,
+  resolveCurrentSite,
+  resolveRouteMode,
+} from './config/sites';
+import {
+  announcementToRow,
+  chatToRow,
+  emailLogToRow,
+  fetchOrSeedTable,
+  productToRow,
+  reportToRow,
+  rowToAnnouncement,
+  rowToChat,
+  rowToEmailLog,
+  rowToProduct,
+  rowToReport,
+  rowToSub,
+  rowToUser,
+  rowToWanted,
+  subToRow,
+  syncTableCollection,
+  userToRow,
+  wantedToRow,
+} from './lib/supabaseDb';
 import {
   Search,
   Plus,
@@ -31,6 +58,9 @@ import {
   Settings,
   ExternalLink,
   AlertTriangle,
+  X,
+  Package,
+  Heart,
 } from 'lucide-react';
 import {
   AnnouncementBanner,
@@ -60,7 +90,7 @@ import {
   INITIAL_USERS,
   INITIAL_WANTED_POSTS,
 } from './data/csmuData';
-import { detectExternalLinkOrRisk, getExpiryStatus } from './utils/helpers';
+import { detectExternalLinkOrRisk, formatDeptGrade, formatPrice, getExpiryStatus } from './utils/helpers';
 import { ProductCard } from './components/ProductCard';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { ListingFormModal } from './components/ListingFormModal';
@@ -68,27 +98,24 @@ import { ChatDrawerModal } from './components/ChatDrawerModal';
 import {
   MutualReviewModal,
   ReportModal,
-  SafetyGuideModal,
 } from './components/ReviewAndReportModals';
+import { LegalDocumentModal, LegalDocType } from './components/LegalDocumentModal';
 import { UserProfileModal } from './components/UserProfileModal';
 import { WantedBoardView } from './components/WantedBoardView';
 import { PersonalCenterView } from './components/PersonalCenterView';
 import { AdminDashboardView } from './components/AdminDashboardView';
 
-type MainView = 'home' | 'browse' | 'wanted' | 'personal';
-type SortOption = 'latest' | 'price_asc' | 'price_desc' | 'most_liked';
+type MainView = 'home' | 'wanted' | 'personal';
+type SortOption = 'random' | 'latest' | 'oldest' | 'price_asc' | 'price_desc' | 'most_liked';
 
-const checkIsAdminPath = (): boolean => {
-  if (typeof window === 'undefined') return false;
-  const path = window.location.pathname.toLowerCase();
-  const hash = window.location.hash.toLowerCase();
-  return (
-    path === '/admin' ||
-    path.startsWith('/admin/') ||
-    hash === '#/admin' ||
-    hash === '#admin'
-  );
-};
+function seededShuffleScore(id: string, seed: number): number {
+  let h = seed ^ 0x9e3779b9;
+  for (let i = 0; i < id.length; i += 1) {
+    h = Math.imul(h ^ id.charCodeAt(i), 0x85ebca6b);
+    h = (h ^ (h >>> 13)) >>> 0;
+  }
+  return h;
+}
 
 function loadStored<T>(key: string, fallback: T): T {
   try {
@@ -100,7 +127,49 @@ function loadStored<T>(key: string, fallback: T): T {
   }
 }
 
+function consolidateChatsByPartner(threads: ChatThread[], myId: string | null): ChatThread[] {
+  if (!myId) return threads;
+  const byPartner = new Map<string, ChatThread>();
+  const others: ChatThread[] = [];
+
+  for (const t of threads) {
+    const involvesMe = t.buyerId === myId || t.sellerId === myId;
+    if (!involvesMe) {
+      others.push(t);
+      continue;
+    }
+    const partnerId = t.buyerId === myId ? t.sellerId : t.buyerId;
+    const existing = byPartner.get(partnerId);
+    if (!existing) {
+      byPartner.set(partnerId, t);
+    } else {
+      // Merge older duplicate thread's messages into the newer primary thread
+      byPartner.set(partnerId, {
+        ...existing,
+        unreadCount: existing.unreadCount + t.unreadCount,
+        messages: [...t.messages, ...existing.messages],
+      });
+    }
+  }
+
+  return [...Array.from(byPartner.values()), ...others];
+}
+
 export function App() {
+  const currentSite = useMemo(() => resolveCurrentSite(), []);
+  const [routeMode, setRouteMode] = useState<RouteMode>(() =>
+    resolveRouteMode(resolveCurrentSite())
+  );
+  const [hqSiteFilter, setHqSiteFilter] = useState<string>('all');
+
+  const isSuperAdmin = routeMode === 'super_admin';
+  const isAdminRoute = routeMode === 'site_admin' || routeMode === 'super_admin';
+  const activeSyncSiteId = isSuperAdmin
+    ? hqSiteFilter === 'all'
+      ? undefined
+      : hqSiteFilter
+    : currentSite.siteId;
+
   // Core Data States (with localStorage persistence across page reloads)
   const [users, setUsers] = useState<UserProfile[]>(() =>
     loadStored('csmu_v2_users', INITIAL_USERS)
@@ -130,9 +199,28 @@ export function App() {
     loadStored('csmu_v2_announcements', INITIAL_ANNOUNCEMENTS)
   );
 
-  // Supabase Realtime Cloud Sync
+  // Supabase Realtime Cloud Sync (8 Normalized Relational Tables)
   const isHydratedRef = useRef(false);
   const isRemoteUpdateRef = useRef(false);
+  const prevSyncedRef = useRef<{
+    users: UserProfile[];
+    products: Product[];
+    chats: ChatThread[];
+    wantedPosts: WantedPost[];
+    subscriptions: KeywordSubscription[];
+    emailLogs: EmailNotificationLog[];
+    reports: ReportCase[];
+    announcements: AnnouncementBanner[];
+  }>({
+    users,
+    products,
+    chats,
+    wantedPosts,
+    subscriptions,
+    emailLogs,
+    reports,
+    announcements,
+  });
 
   useEffect(() => {
     const client = supabase;
@@ -140,94 +228,188 @@ export function App() {
     let cancelled = false;
 
     const syncFromCloud = async () => {
-      const { data, error } = await client.from('csmu_store').select('key, data');
-      if (cancelled || error) return;
+      const [
+        cloudUsers,
+        cloudProducts,
+        cloudChats,
+        cloudWanted,
+        cloudSubs,
+        cloudEmails,
+        cloudReports,
+        cloudAnns,
+      ] = await Promise.all([
+        fetchOrSeedTable('users', INITIAL_USERS, rowToUser, userToRow, activeSyncSiteId),
+        fetchOrSeedTable('products', INITIAL_PRODUCTS, rowToProduct, productToRow, activeSyncSiteId),
+        fetchOrSeedTable('chats', INITIAL_CHATS, rowToChat, chatToRow, activeSyncSiteId),
+        fetchOrSeedTable('wanted_posts', INITIAL_WANTED_POSTS, rowToWanted, wantedToRow, activeSyncSiteId),
+        fetchOrSeedTable('subscriptions', INITIAL_SUBSCRIPTIONS, rowToSub, subToRow, activeSyncSiteId),
+        fetchOrSeedTable('email_logs', INITIAL_EMAIL_LOGS, rowToEmailLog, emailLogToRow, activeSyncSiteId),
+        fetchOrSeedTable('reports', INITIAL_REPORTS, rowToReport, reportToRow, activeSyncSiteId),
+        fetchOrSeedTable('announcements', INITIAL_ANNOUNCEMENTS, rowToAnnouncement, announcementToRow, activeSyncSiteId),
+      ]);
 
-      const map = new Map<string, unknown>((data || []).map((r) => [r.key, r.data]));
-      const defaults: Record<string, unknown> = {
-        users: INITIAL_USERS,
-        products: INITIAL_PRODUCTS,
-        chats: INITIAL_CHATS,
-        wantedPosts: INITIAL_WANTED_POSTS,
-        subscriptions: INITIAL_SUBSCRIPTIONS,
-        emailLogs: INITIAL_EMAIL_LOGS,
-        reports: INITIAL_REPORTS,
-        announcements: INITIAL_ANNOUNCEMENTS,
-      };
+      if (cancelled) return;
+      // Only enable cloud writes if at least one table fetched cleanly
+      if (!cloudUsers && !cloudProducts) return;
 
       isRemoteUpdateRef.current = true;
-      if (map.has('users')) setUsers(map.get('users') as UserProfile[]);
-      if (map.has('products')) setProducts(map.get('products') as Product[]);
-      if (map.has('chats')) setChats(map.get('chats') as ChatThread[]);
-      if (map.has('wantedPosts')) setWantedPosts(map.get('wantedPosts') as WantedPost[]);
-      if (map.has('subscriptions')) setSubscriptions(map.get('subscriptions') as KeywordSubscription[]);
-      if (map.has('emailLogs')) setEmailLogs(map.get('emailLogs') as EmailNotificationLog[]);
-      if (map.has('reports')) setReports(map.get('reports') as ReportCase[]);
-      if (map.has('announcements')) setAnnouncements(map.get('announcements') as AnnouncementBanner[]);
-
-      const missing = Object.entries(defaults)
-        .filter(([k]) => !map.has(k))
-        .map(([key, val]) => ({ key, data: val, updated_at: new Date().toISOString() }));
-      if (missing.length > 0) {
-        await client.from('csmu_store').upsert(missing);
+      if (cloudUsers) {
+        setUsers(cloudUsers);
+        prevSyncedRef.current.users = cloudUsers;
       }
+      if (cloudProducts) {
+        setProducts(cloudProducts);
+        prevSyncedRef.current.products = cloudProducts;
+      }
+      if (cloudChats) {
+        setChats(cloudChats);
+        prevSyncedRef.current.chats = cloudChats;
+      }
+      if (cloudWanted) {
+        setWantedPosts(cloudWanted);
+        prevSyncedRef.current.wantedPosts = cloudWanted;
+      }
+      if (cloudSubs) {
+        setSubscriptions(cloudSubs);
+        prevSyncedRef.current.subscriptions = cloudSubs;
+      }
+      if (cloudEmails) {
+        setEmailLogs(cloudEmails);
+        prevSyncedRef.current.emailLogs = cloudEmails;
+      }
+      if (cloudReports) {
+        setReports(cloudReports);
+        prevSyncedRef.current.reports = cloudReports;
+      }
+      if (cloudAnns) {
+        setAnnouncements(cloudAnns);
+        prevSyncedRef.current.announcements = cloudAnns;
+      }
+
       isHydratedRef.current = true;
       setTimeout(() => {
         isRemoteUpdateRef.current = false;
-      }, 50);
+      }, 80);
     };
 
     syncFromCloud();
 
-    const channel = client
-      .channel('csmu_store_sync')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'csmu_store' },
-        (payload) => {
-          const row = payload.new as { key?: string; data?: unknown } | null;
-          if (!row?.key || row.data === undefined) return;
-          isRemoteUpdateRef.current = true;
-          switch (row.key) {
-            case 'users': setUsers(row.data as UserProfile[]); break;
-            case 'products': setProducts(row.data as Product[]); break;
-            case 'chats': setChats(row.data as ChatThread[]); break;
-            case 'wantedPosts': setWantedPosts(row.data as WantedPost[]); break;
-            case 'subscriptions': setSubscriptions(row.data as KeywordSubscription[]); break;
-            case 'emailLogs': setEmailLogs(row.data as EmailNotificationLog[]); break;
-            case 'reports': setReports(row.data as ReportCase[]); break;
-            case 'announcements': setAnnouncements(row.data as AnnouncementBanner[]); break;
-          }
-          setTimeout(() => {
-            isRemoteUpdateRef.current = false;
-          }, 50);
+    const reloadSingleTable = async (table: string) => {
+      let query = client.from(table).select('*');
+      if (activeSyncSiteId) {
+        query = query.eq('site_id', activeSyncSiteId);
+      }
+      const { data, error } = await query;
+      if (cancelled || error || !data) return;
+      isRemoteUpdateRef.current = true;
+      const rows = data as Record<string, unknown>[];
+      switch (table) {
+        case 'users': {
+          const parsed = rows.map(rowToUser);
+          setUsers(parsed);
+          prevSyncedRef.current.users = parsed;
+          break;
         }
-      )
-      .subscribe();
+        case 'products': {
+          const parsed = rows.map(rowToProduct);
+          setProducts(parsed);
+          prevSyncedRef.current.products = parsed;
+          break;
+        }
+        case 'chats': {
+          const parsed = rows.map(rowToChat);
+          setChats(parsed);
+          prevSyncedRef.current.chats = parsed;
+          break;
+        }
+        case 'wanted_posts': {
+          const parsed = rows.map(rowToWanted);
+          setWantedPosts(parsed);
+          prevSyncedRef.current.wantedPosts = parsed;
+          break;
+        }
+        case 'subscriptions': {
+          const parsed = rows.map(rowToSub);
+          setSubscriptions(parsed);
+          prevSyncedRef.current.subscriptions = parsed;
+          break;
+        }
+        case 'email_logs': {
+          const parsed = rows.map(rowToEmailLog);
+          setEmailLogs(parsed);
+          prevSyncedRef.current.emailLogs = parsed;
+          break;
+        }
+        case 'reports': {
+          const parsed = rows.map(rowToReport);
+          setReports(parsed);
+          prevSyncedRef.current.reports = parsed;
+          break;
+        }
+        case 'announcements': {
+          const parsed = rows.map(rowToAnnouncement);
+          setAnnouncements(parsed);
+          prevSyncedRef.current.announcements = parsed;
+          break;
+        }
+      }
+      setTimeout(() => {
+        isRemoteUpdateRef.current = false;
+      }, 80);
+    };
+
+    const channel = client.channel('csmu_relational_sync');
+    const tables = [
+      'users',
+      'products',
+      'chats',
+      'wanted_posts',
+      'subscriptions',
+      'email_logs',
+      'reports',
+      'announcements',
+    ];
+    for (const tbl of tables) {
+      channel.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: tbl },
+        () => {
+          reloadSingleTable(tbl);
+        }
+      );
+    }
+    channel.subscribe();
 
     return () => {
       cancelled = true;
       client.removeChannel(channel);
     };
-  }, []);
+  }, [activeSyncSiteId]);
 
   useEffect(() => {
-    const client = supabase;
-    if (!client || !isHydratedRef.current || isRemoteUpdateRef.current) return;
-    const rows = [
-      { key: 'users', data: users, updated_at: new Date().toISOString() },
-      { key: 'products', data: products, updated_at: new Date().toISOString() },
-      { key: 'chats', data: chats, updated_at: new Date().toISOString() },
-      { key: 'wantedPosts', data: wantedPosts, updated_at: new Date().toISOString() },
-      { key: 'subscriptions', data: subscriptions, updated_at: new Date().toISOString() },
-      { key: 'emailLogs', data: emailLogs, updated_at: new Date().toISOString() },
-      { key: 'reports', data: reports, updated_at: new Date().toISOString() },
-      { key: 'announcements', data: announcements, updated_at: new Date().toISOString() },
-    ];
-    client.from('csmu_store').upsert(rows).then(({ error }) => {
-      if (error) console.error('Supabase sync error:', error);
-    });
-  }, [users, products, chats, wantedPosts, subscriptions, emailLogs, reports, announcements]);
+    if (!supabase || !isHydratedRef.current || isRemoteUpdateRef.current) return;
+    const prev = prevSyncedRef.current;
+
+    void syncTableCollection('users', prev.users, users, userToRow, activeSyncSiteId);
+    void syncTableCollection('products', prev.products, products, productToRow, activeSyncSiteId);
+    void syncTableCollection('chats', prev.chats, chats, chatToRow, activeSyncSiteId);
+    void syncTableCollection('wanted_posts', prev.wantedPosts, wantedPosts, wantedToRow, activeSyncSiteId);
+    void syncTableCollection('subscriptions', prev.subscriptions, subscriptions, subToRow, activeSyncSiteId);
+    void syncTableCollection('email_logs', prev.emailLogs, emailLogs, emailLogToRow, activeSyncSiteId);
+    void syncTableCollection('reports', prev.reports, reports, reportToRow, activeSyncSiteId);
+    void syncTableCollection('announcements', prev.announcements, announcements, announcementToRow, activeSyncSiteId);
+
+    prevSyncedRef.current = {
+      users,
+      products,
+      chats,
+      wantedPosts,
+      subscriptions,
+      emailLogs,
+      reports,
+      announcements,
+    };
+  }, [users, products, chats, wantedPosts, subscriptions, emailLogs, reports, announcements, activeSyncSiteId]);
 
   // Google OAuth Onboarding State
   const [pendingGoogleUser, setPendingGoogleUser] = useState<{
@@ -240,6 +422,11 @@ export function App() {
   const [onboardGrade, setOnboardGrade] = useState('一年級');
   const [onboardNickname, setOnboardNickname] = useState('');
 
+  const usersRef = useRef(users);
+  useEffect(() => {
+    usersRef.current = users;
+  }, [users]);
+
   useEffect(() => {
     const client = supabase;
     if (!client) return;
@@ -247,19 +434,27 @@ export function App() {
     const handleSession = (session: { user?: { email?: string; user_metadata?: Record<string, unknown> } } | null) => {
       const email = session?.user?.email;
       if (!email) return;
-      const existing = users.find((u) => u.email.toLowerCase() === email.toLowerCase());
+      const existing = usersRef.current.find(
+        (u) => u.email.toLowerCase() === email.toLowerCase()
+      );
       if (existing) {
         setCurrentUserId(existing.id);
+        setPendingGoogleUser(null);
+        setShowGoogleAuthModal(false);
         return;
       }
       const meta = session.user?.user_metadata || {};
       const fullName = String(meta.full_name || meta.name || email.split('@')[0]);
-      setOnboardNickname(fullName);
-      setPendingGoogleUser({
-        email,
-        name: fullName,
-        avatar: String(meta.avatar_url || ''),
+      setPendingGoogleUser((prev) => {
+        if (prev && prev.email.toLowerCase() === email.toLowerCase()) return prev;
+        setOnboardNickname(fullName);
+        return {
+          email,
+          name: fullName,
+          avatar: String(meta.avatar_url || ''),
+        };
       });
+      setShowGoogleAuthModal(false);
     };
 
     client.auth.getSession().then(({ data }) => handleSession(data.session));
@@ -269,7 +464,35 @@ export function App() {
     return () => {
       sub.subscription.unsubscribe();
     };
-  }, [users]);
+  }, []);
+
+  // Auto-unlist urgent items once urgentDeadline has passed
+  useEffect(() => {
+    const now = new Date();
+    const todayYmd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(now.getDate()).padStart(2, '0')}`;
+    const hasExpiredUrgent = products.some(
+      (p) =>
+        p.isUrgent &&
+        p.urgentDeadline &&
+        p.urgentDeadline < todayYmd &&
+        p.status === '上架中'
+    );
+    if (hasExpiredUrgent) {
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.isUrgent &&
+          p.urgentDeadline &&
+          p.urgentDeadline < todayYmd &&
+          p.status === '上架中'
+            ? { ...p, status: '已下架' }
+            : p
+        )
+      );
+    }
+  }, [products]);
 
   useEffect(() => {
     try {
@@ -305,12 +528,10 @@ export function App() {
   const [showAvatarMenu, setShowAvatarMenu] = useState(false);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
 
-  // URL Routing for Dedicated Admin Portal (/admin)
-  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(checkIsAdminPath);
-
+  // URL Routing for Campus Ambassador Admin & HQ Super Admin
   useEffect(() => {
     const handleLocationChange = () => {
-      setIsAdminRoute(checkIsAdminPath());
+      setRouteMode(resolveRouteMode(currentSite));
     };
     window.addEventListener('popstate', handleLocationChange);
     window.addEventListener('hashchange', handleLocationChange);
@@ -318,7 +539,7 @@ export function App() {
       window.removeEventListener('popstate', handleLocationChange);
       window.removeEventListener('hashchange', handleLocationChange);
     };
-  }, []);
+  }, [currentSite]);
 
   const navigateTo = (path: string) => {
     try {
@@ -326,7 +547,7 @@ export function App() {
     } catch {
       window.location.hash = path.startsWith('/') ? '#' + path : path;
     }
-    setIsAdminRoute(checkIsAdminPath());
+    setRouteMode(resolveRouteMode(currentSite));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -344,7 +565,9 @@ export function App() {
   const [onlyActiveStatus, setOnlyActiveStatus] = useState<boolean>(false);
   const [onlyNegotiable, setOnlyNegotiable] = useState<boolean>(false);
   const [onlyBookCrossingOrFree, setOnlyBookCrossingOrFree] = useState<boolean>(false);
-  const [sortBy, setSortBy] = useState<SortOption>('latest');
+  const [onlyUrgent, setOnlyUrgent] = useState<boolean>(false);
+  const [sortBy, setSortBy] = useState<SortOption>('random');
+  const [randomSeed] = useState<number>(() => Math.floor(Math.random() * 1_000_000_000));
 
   // Modals States
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -353,8 +576,12 @@ export function App() {
   const [showChatModal, setShowChatModal] = useState(false);
   const [activeChatThreadId, setActiveChatThreadId] = useState<string | null>('chat-1');
   const [inspectedUserId, setInspectedUserId] = useState<string | null>(null);
-  const [showSafetyModal, setShowSafetyModal] = useState(false);
+  const [legalDocType, setLegalDocType] = useState<LegalDocType | null>(null);
+  const [showMissionModal, setShowMissionModal] = useState(false);
+  const [pendingUnlikeProduct, setPendingUnlikeProduct] = useState<Product | null>(null);
   const [showGoogleAuthModal, setShowGoogleAuthModal] = useState(false);
+  const [showNewsletterModal, setShowNewsletterModal] = useState(false);
+  const [newsletterEmail, setNewsletterEmail] = useState('');
 
   // Review & Report Modal States
   const [reviewModalState, setReviewModalState] = useState<{
@@ -409,6 +636,7 @@ export function App() {
         if (onlyActiveStatus && p.status !== '上架中') return false;
         if (onlyNegotiable && !p.negotiable) return false;
         if (onlyBookCrossingOrFree && p.price !== 0 && !p.isBookCrossing) return false;
+        if (onlyUrgent && !p.isUrgent) return false;
 
         if (selectedCategory !== 'all' && p.category !== selectedCategory) {
           return false;
@@ -454,6 +682,13 @@ export function App() {
         return true;
       })
       .sort((a, b) => {
+        if (sortBy === 'random') {
+          const aTier = a.likedByMe ? 0 : a.isUrgent ? 1 : 2;
+          const bTier = b.likedByMe ? 0 : b.isUrgent ? 1 : 2;
+          if (aTier !== bTier) return aTier - bTier;
+          return seededShuffleScore(a.id, randomSeed) - seededShuffleScore(b.id, randomSeed);
+        }
+        if (sortBy === 'oldest') return a.createdAt.localeCompare(b.createdAt);
         if (sortBy === 'price_asc') return a.price - b.price;
         if (sortBy === 'price_desc') return b.price - a.price;
         if (sortBy === 'most_liked') return b.likes - a.likes;
@@ -465,6 +700,7 @@ export function App() {
     onlyActiveStatus,
     onlyNegotiable,
     onlyBookCrossingOrFree,
+    onlyUrgent,
     selectedCategory,
     selectedSubCategory,
     selectedCondition,
@@ -473,6 +709,7 @@ export function App() {
     maxPrice,
     searchQuery,
     sortBy,
+    randomSeed,
   ]);
 
   const urgentProducts = useMemo(
@@ -492,17 +729,36 @@ export function App() {
       setShowGoogleAuthModal(true);
       return;
     }
+    const target = products.find((p) => p.id === productId);
+    if (!target) return;
+
+    // 取消愛心收藏時進行雙重確認，避免誤觸遺失追蹤清單
+    if (target.likedByMe) {
+      setPendingUnlikeProduct(target);
+      return;
+    }
+
     setProducts((prev) =>
-      prev.map((p) => {
-        if (p.id !== productId) return p;
-        const nextLiked = !p.likedByMe;
-        return {
-          ...p,
-          likedByMe: nextLiked,
-          likes: nextLiked ? p.likes + 1 : Math.max(0, p.likes - 1),
-        };
-      })
+      prev.map((p) =>
+        p.id === productId
+          ? { ...p, likedByMe: true, likes: p.likes + 1 }
+          : p
+      )
     );
+  };
+
+  const handleConfirmUnlike = () => {
+    if (!pendingUnlikeProduct) return;
+    const targetId = pendingUnlikeProduct.id;
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === targetId
+          ? { ...p, likedByMe: false, likes: Math.max(0, p.likes - 1) }
+          : p
+      )
+    );
+    setPendingUnlikeProduct(null);
+    showToast('已從追蹤清單取消收藏');
   };
 
   const handleAddQuestion = (productId: string, questionText: string) => {
@@ -565,10 +821,6 @@ export function App() {
           ? {
               ...p,
               status: newStatus,
-              reservedForUserId:
-                newStatus === '保留中'
-                  ? soldToBuyerId || p.reservedForUserId || 'u-2'
-                  : p.reservedForUserId,
               soldToUserId:
                 newStatus === '已售出' ? soldToBuyerId || 'u-2' : p.soldToUserId,
             }
@@ -659,36 +911,64 @@ export function App() {
     setEditingProduct(null);
   };
 
+  // Keep only 1 chat room per counterpart user (merge any legacy duplicate rooms)
+  useEffect(() => {
+    if (!currentUserId) return;
+    setChats((prev) => {
+      const merged = consolidateChatsByPartner(prev, currentUserId);
+      return merged.length === prev.length ? prev : merged;
+    });
+  }, [currentUserId, chats.length]);
+
   const handleStartChat = (product: Product) => {
     if (!currentUser) {
       setShowGoogleAuthModal(true);
       return;
     }
 
-    const existing = chats.find(
-      (t) =>
-        t.productId === product.id &&
-        (t.buyerId === currentUser.id || t.sellerId === currentUser.id)
-    );
+    const partnerId = product.sellerId;
+    const autoInquiryText = `您好！我對您刊登的《${product.title}》（${formatPrice(product.price)}）有興趣，請問目前商品還在嗎？`;
+    const autoInquiryMsg = {
+      id: `m-${Date.now()}`,
+      senderId: currentUser.id,
+      text: autoInquiryText,
+      imageUrl: product.images[0],
+      timestamp: '剛剛',
+    };
+
+    const existing = chats.find((t) => {
+      const involvesMe = t.buyerId === currentUser.id || t.sellerId === currentUser.id;
+      if (!involvesMe) return false;
+      const otherId = t.buyerId === currentUser.id ? t.sellerId : t.buyerId;
+      return otherId === partnerId;
+    });
 
     if (existing) {
+      const lastMsg = existing.messages[existing.messages.length - 1];
+      const alreadySentSame = lastMsg && lastMsg.text === autoInquiryText;
+
+      setChats((prev) => {
+        const updated: ChatThread = {
+          ...existing,
+          productId: product.id,
+          updatedAt: '剛剛',
+          unreadCount: 0,
+          messages: alreadySentSame
+            ? existing.messages
+            : [...existing.messages, autoInquiryMsg],
+        };
+        return [updated, ...prev.filter((t) => t.id !== existing.id)];
+      });
       setActiveChatThreadId(existing.id);
     } else {
       const newThread: ChatThread = {
         id: `chat-${Date.now()}`,
         productId: product.id,
         buyerId: currentUser.id,
-        sellerId: product.sellerId,
+        sellerId: partnerId,
         updatedAt: '剛剛',
         unreadCount: 0,
-        messages: [
-          {
-            id: `m-${Date.now()}`,
-            senderId: currentUser.id,
-            text: `您好！我對您刊登的《${product.title}》有興趣，請問目前商品還在嗎？`,
-            timestamp: '剛剛',
-          },
-        ],
+        messages: [autoInquiryMsg],
       };
       setChats((prev) => [newThread, ...prev]);
       setActiveChatThreadId(newThread.id);
@@ -736,7 +1016,8 @@ export function App() {
     rating: number,
     comment: string,
     tags: string[],
-    role: '買家評價賣家' | '賣家評價買家'
+    role: '買家評價賣家' | '賣家評價買家',
+    images: string[] = []
   ) => {
     if (!currentUser) return;
     setUsers((prev) =>
@@ -753,15 +1034,16 @@ export function App() {
             {
               id: `rev-${Date.now()}`,
               reviewerId: currentUser.id,
-              reviewerName: currentUser.name,
-              reviewerDept: currentUser.department,
+              reviewerName: currentUser.nickname,
+              reviewerDept: formatDeptGrade(currentUser.department),
               role,
               productId,
               productTitle,
               rating,
               comment,
+              images,
               tags,
-              createdAt: '2026-11-10',
+              createdAt: new Date().toISOString().slice(0, 10),
             },
             ...u.reviews,
           ],
@@ -812,7 +1094,8 @@ export function App() {
     setOnlyActiveStatus(false);
     setOnlyNegotiable(false);
     setOnlyBookCrossingOrFree(false);
-    setSortBy('latest');
+    setOnlyUrgent(false);
+    setSortBy('random');
   };
 
   const handleQuickCategoryClick = (
@@ -822,24 +1105,35 @@ export function App() {
     setSelectedCategory(catId);
     setSelectedSubCategory(subCat || '全部');
     setOnlyBookCrossingOrFree(false);
-    setActiveView('browse');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setActiveView('home');
+    setTimeout(() => {
+      document.getElementById('home-products')?.scrollIntoView({ behavior: 'smooth' });
+    }, 60);
   };
 
   const handleBannerAction = (ann: AnnouncementBanner) => {
     if (ann.actionType === 'open_safety_modal') {
-      setShowSafetyModal(true);
+      setLegalDocType('antifraud');
     } else if (ann.actionType === 'filter_charity') {
       setSelectedCategory('charity');
       setSelectedSubCategory('全部');
-      setActiveView('browse');
+      setActiveView('home');
+      setTimeout(() => {
+        document.getElementById('home-products')?.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
     } else if (ann.actionType === 'filter_bookcrossing') {
       setSelectedCategory('general_book');
       setOnlyBookCrossingOrFree(true);
-      setActiveView('browse');
+      setActiveView('home');
+      setTimeout(() => {
+        document.getElementById('home-products')?.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
     } else if (ann.actionType === 'filter_urgent') {
-      const el = document.getElementById('urgent-zone');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
+      setOnlyUrgent(true);
+      setActiveView('home');
+      setTimeout(() => {
+        document.getElementById('home-products')?.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
     }
   };
 
@@ -862,25 +1156,28 @@ export function App() {
     return (
       <div className="min-h-screen flex flex-col bg-paper text-ink">
         {/* Dedicated Admin Portal Header */}
-        <header className="bg-ink text-white border-b border-stone-800 sticky top-0 z-30 shadow-md">
+        <header className="no-print bg-ink text-white border-b border-stone-800 sticky top-0 z-30 shadow-md">
           <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-terracotta text-white flex items-center justify-center font-serif font-bold text-xs shadow">
-                後台
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-base sm:text-lg font-bold text-white tracking-tight">
-                    大慶拾物所｜管理員後台管理系統
-                  </h1>
-                  <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-stone-800 text-amber-300 border border-stone-700">
-                    獨立網址：/admin
-                  </span>
-                </div>
-                <p className="text-[11px] text-stone-400">
-                  中山醫學大學二手物品交換與漂書平台・系統營運中心
-                </p>
-              </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-base sm:text-lg font-bold text-white tracking-tight">
+                {isSuperAdmin
+                  ? '拾物者｜全台跨校總後台'
+                  : `${currentSite.siteName}｜管理員後台管理系統`}
+              </h1>
+              {isSuperAdmin && (
+                <select
+                  value={hqSiteFilter}
+                  onChange={(e) => setHqSiteFilter(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg bg-stone-800 border border-stone-600 text-xs font-semibold text-white focus:outline-none focus:border-csmu"
+                >
+                  <option value="all">全部學校站點（全台總覽）</option>
+                  {CAMPUS_SITES.map((s) => (
+                    <option key={s.siteId} value={s.siteId}>
+                      {s.siteName}（{s.areaTag}）
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
             <button
@@ -896,20 +1193,28 @@ export function App() {
 
         {/* Toast Notification */}
         {toastMessage && (
-          <div className="fixed bottom-5 right-5 z-50 max-w-md px-4 py-3 rounded-xl bg-ink text-white text-xs font-bold shadow-2xl border border-stone-700 flex items-center gap-2.5">
+          <div className="no-print fixed bottom-5 right-5 z-50 max-w-md px-4 py-3 rounded-xl bg-ink text-white text-xs font-bold shadow-2xl border border-stone-700 flex items-center gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{toastMessage}</span>
           </div>
         )}
 
         {/* Standalone Admin Body */}
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 print:p-0 print:max-w-none">
           <AdminDashboardView
             reports={reports}
             users={users}
             products={products}
             announcements={announcements}
             onForceUnlistProduct={(productId, reportId) => {
+              const targetProduct = products.find((p) => p.id === productId);
+              const report = reportId ? reports.find((r) => r.id === reportId) : undefined;
+              const seller = targetProduct
+                ? users.find((u) => u.id === targetProduct.sellerId)
+                : report
+                ? users.find((u) => u.id === report.reportedUserId)
+                : undefined;
+
               setProducts((prev) =>
                 prev.map((p) =>
                   p.id === productId ? { ...p, status: '已下架' } : p
@@ -922,9 +1227,33 @@ export function App() {
                   )
                 );
               }
-              showToast('已強制下架該違規商品！');
+
+              const targetEmail = seller?.email;
+              if (targetEmail) {
+                const itemTitle = targetProduct?.title || report?.productTitle || '違規商品';
+                const reasonText = report?.reason || '違反平台刊登規範';
+                const subject = `【大慶拾物所】您的商品《${itemTitle}》已被管理員強制下架`;
+                const bodyText = `您好 ${seller?.nickname || ''}：\n\n您於大慶拾物所刊登的商品《${itemTitle}》因「${reasonText}」已由管理員強制下架。如有疑問請與拾物者平台管理團隊聯繫。\n\n大慶拾物所（拾物者）`;
+                const log: EmailNotificationLog = {
+                  id: `mail-${Date.now()}`,
+                  toEmail: targetEmail,
+                  subject,
+                  keyword: '商品強制下架通知',
+                  productId: productId || '',
+                  productTitle: itemTitle,
+                  productPrice: targetProduct?.price || 0,
+                  sentAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+                  read: false,
+                };
+                setEmailLogs((prev) => [log, ...prev]);
+                void dispatchNotificationEmail({ to: targetEmail, subject, bodyText });
+                showToast(`已強制下架該違規商品，並寄送通知信至 ${targetEmail}！`);
+              } else {
+                showToast('已強制下架該違規商品！');
+              }
             }}
             onUpdateUserAccountStatus={(userId, status, warningNote, reportId) => {
+              const targetUser = users.find((u) => u.id === userId);
               setUsers((prev) =>
                 prev.map((u) =>
                   u.id === userId
@@ -939,7 +1268,41 @@ export function App() {
                   )
                 );
               }
-              showToast(`✓ 已將該帳號狀態更新為「${status}」`);
+
+              if (targetUser?.email && (status === '警告中' || status === '已停權')) {
+                const isSuspended = status === '已停權';
+                const subject = isSuspended
+                  ? '【大慶拾物所】帳號停權通知'
+                  : '【大慶拾物所】帳號違規警告通知';
+                const bodyText = `您好 ${targetUser.nickname}：\n\n您的帳號狀態已被管理員調整為「${status}」。\n事由說明：${warningNote || '違反平台使用規範或交易守時規定'}\n\n${
+                  isSuspended
+                    ? '停權期間將無法刊登商品或使用私訊功能，如有申訴需求請聯繫拾物者平台管理團隊。'
+                    : '請留意平台交易規範與面交守時約定，累犯將可能面臨停權處分。'
+                }\n\n大慶拾物所（拾物者）`;
+
+                const log: EmailNotificationLog = {
+                  id: `mail-${Date.now()}`,
+                  toEmail: targetUser.email,
+                  subject,
+                  keyword: isSuspended ? '帳號停權通知' : '帳號警告通知',
+                  productId: reportId || '',
+                  productTitle: warningNote || status,
+                  productPrice: 0,
+                  sentAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+                  read: false,
+                };
+                setEmailLogs((prev) => [log, ...prev]);
+                void dispatchNotificationEmail({
+                  to: targetUser.email,
+                  subject,
+                  bodyText,
+                });
+                showToast(
+                  `✓ 已將該帳號更新為「${status}」，並寄送通知信至 ${targetUser.email}！`
+                );
+              } else {
+                showToast(`✓ 已將該帳號狀態更新為「${status}」`);
+              }
             }}
             onResolveReport={(reportId, status) => {
               setReports((prev) =>
@@ -978,21 +1341,17 @@ export function App() {
               防詐
             </span>
             <span className="text-stone-200 truncate">
-              <span className="sm:hidden">嚴禁外部連結・堅持正心樓/誠愛樓面交</span>
+              <span className="sm:hidden">請謹慎點擊外部連結・建議校內地點交易</span>
               <span className="hidden sm:inline">
-                請勿點擊外部點數卡或假賣貨便實名認證連結！建議選擇
-                <strong className="text-white mx-1">
-                  正心樓一樓郵局前、誠愛樓、張啟華圖書館或杏樓
-                </strong>
-                公開場合面交。
+                請謹慎點擊外部點數卡或假賣貨便實名認證連結！建議選擇校內地點交易。
               </span>
             </span>
             <button
               type="button"
-              onClick={() => setShowSafetyModal(true)}
+              onClick={() => setLegalDocType('antifraud')}
               className="underline text-amber-300 hover:text-amber-200 font-semibold shrink-0"
             >
-              守則
+              防詐騙宣導
             </button>
           </div>
         </div>
@@ -1009,18 +1368,22 @@ export function App() {
             }}
             className="flex items-center gap-2.5 sm:gap-3 cursor-pointer group min-w-0"
           >
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-csmu text-white flex flex-col items-center justify-center font-serif font-bold leading-none border border-csmu-dark shadow-sm shrink-0">
-              <span className="text-[10px] sm:text-xs tracking-widest">中山醫</span>
-              <span className="text-[8px] sm:text-[10px] font-mono opacity-90 mt-0.5">CSMU</span>
-            </div>
+            <img
+              src="/logo.png"
+              alt="拾物者 Logo"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover shadow-sm shrink-0 border border-stone-800/15"
+            />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="font-serif text-base sm:text-xl font-bold text-ink tracking-tight group-hover:text-csmu transition-colors truncate">
                   大慶拾物所
                 </h1>
+                <span className="hidden sm:inline-block px-2 py-0.5 text-[11px] font-semibold bg-paper-muted text-ink-muted rounded border border-paper-border shrink-0">
+                  中山醫生活圈
+                </span>
               </div>
               <p className="text-[10px] sm:text-[11px] text-ink-muted truncate sm:hidden">
-                中山醫學大學二手交換平台
+                中山醫生活圈二手交流站
               </p>
             </div>
           </div>
@@ -1037,17 +1400,6 @@ export function App() {
               }`}
             >
               首頁總覽
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveView('browse')}
-              className={`px-3 py-2 rounded-lg transition-colors ${
-                activeView === 'browse'
-                  ? 'bg-csmu-light text-csmu'
-                  : 'text-ink-muted hover:text-ink hover:bg-paper-muted'
-              }`}
-            >
-              分類篩選瀏覽 ({products.length})
             </button>
             <button
               type="button"
@@ -1081,7 +1433,7 @@ export function App() {
               className="hidden sm:flex px-3.5 py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs sm:text-sm font-bold items-center gap-1.5 shadow-sm transition-colors"
             >
               <Plus className="w-4 h-4" />
-              <span>我要上架 / 掃描 ISBN</span>
+              <span>我要上架</span>
             </button>
 
             {/* Chat Inbox Button */}
@@ -1111,16 +1463,11 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setShowAvatarMenu(!showAvatarMenu)}
-                  className="flex items-center gap-1.5 sm:gap-2 pl-1 pr-2 sm:pl-1.5 sm:pr-2.5 py-1 rounded-full border border-paper-border bg-paper hover:border-csmu transition-colors"
+                  className="p-2 rounded-full border border-paper-border bg-paper hover:border-csmu text-ink hover:text-csmu transition-colors flex items-center justify-center"
+                  title={`${currentUser.name}（${currentUser.isGoogleVerified ? 'Google 已驗證' : '未驗證買家'}）`}
+                  aria-label="個人帳號選單"
                 >
-                  <div className="text-left">
-                    <p className="text-xs font-bold text-ink leading-none">
-                      {currentUser.name}
-                    </p>
-                    <p className="text-[10px] text-csmu font-medium leading-tight mt-0.5">
-                      {currentUser.isGoogleVerified ? '✓ Google 已驗證' : '未驗證買家'}
-                    </p>
-                  </div>
+                  <User className="w-4 h-4" />
                 </button>
               ) : (
                 <button
@@ -1133,145 +1480,156 @@ export function App() {
                 </button>
               )}
 
-              {/* Avatar Dropdown Menu */}
-              {showAvatarMenu && currentUser && (
-                <div className="absolute right-0 mt-2 w-72 rounded-xl bg-paper-card border border-paper-border shadow-2xl py-2 z-50 text-xs">
-                  <div className="px-4 py-2.5 border-b border-paper-border">
-                    <p className="font-bold text-sm text-ink">{currentUser.nickname}</p>
-                    <p className="font-mono text-ink-muted text-[11px]">
-                      {currentUser.email}
-                    </p>
-                    <div className="mt-1.5 flex items-center gap-1 text-[11px] text-csmu font-semibold">
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>
-                        {currentUser.isGoogleVerified
-                          ? '具備買家＋賣家完整權限'
-                          : '目前僅具買家權限'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="py-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPersonalTab('listings');
-                        setActiveView('personal');
-                        setShowAvatarMenu(false);
-                      }}
-                      className="w-full px-4 py-2 text-left hover:bg-paper-muted flex items-center justify-between font-medium text-ink"
-                    >
-                      <span>我的管理（上架中 / 已售出 / 追蹤清單）</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowChatModal(true);
-                        setShowAvatarMenu(false);
-                      }}
-                      className="w-full px-4 py-2 text-left hover:bg-paper-muted flex items-center justify-between font-medium text-ink"
-                    >
-                      <span>私訊訊息匣</span>
-                      <span className="px-1.5 py-0.5 rounded bg-terracotta text-white font-mono text-[10px]">
-                        {chats.length} 筆對話
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPersonalTab('subscriptions');
-                        setActiveView('personal');
-                        setShowAvatarMenu(false);
-                      }}
-                      className="w-full px-4 py-2 text-left hover:bg-paper-muted flex items-center justify-between font-medium text-ink"
-                    >
-                      <span>關鍵字訂閱 ＆ 註冊信箱通知</span>
-                      <span className="px-1.5 py-0.5 rounded bg-csmu-light text-csmu font-mono text-[10px]">
-                        {emailLogs.length} 封信
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPersonalTab('settings');
-                        setActiveView('personal');
-                        setShowAvatarMenu(false);
-                      }}
-                      className="w-full px-4 py-2 text-left hover:bg-paper-muted flex items-center justify-between font-medium text-ink"
-                    >
-                      <span>個人設定、Google 身分驗證狀態</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setInspectedUserId(currentUser.id);
-                        setShowAvatarMenu(false);
-                      }}
-                      className="w-full px-4 py-2 text-left hover:bg-paper-muted flex items-center justify-between font-medium text-csmu"
-                    >
-                      <span>瀏覽個人頁面（公開評價與檔案）</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Role / Persona Switcher for Testing */}
-                  <div className="px-4 py-2 border-t border-paper-border bg-paper/60 space-y-1.5">
-                    <p className="text-[11px] font-bold text-ink-muted">
-                      快速切換測試身分（檢視不同評價與權限）：
-                    </p>
-                    <div className="grid grid-cols-1 gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCurrentUserId('u-me');
-                          setShowAvatarMenu(false);
-                          showToast('已切換為：林宥辰（醫學四・4.9★ 好評賣家）');
-                        }}
-                        className={`px-2.5 py-1 rounded text-left text-[11px] font-medium ${
-                          currentUserId === 'u-me'
-                            ? 'bg-csmu text-white'
-                            : 'bg-paper-card border border-paper-border'
-                        }`}
-                      >
-                        1. 林宥辰（醫四・已完成驗證・4.9★）
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCurrentUserId('u-6');
-                          setShowAvatarMenu(false);
-                          showToast('已切換為：王冠廷（心理一・新帳號顯示「未評分」）');
-                        }}
-                        className={`px-2.5 py-1 rounded text-left text-[11px] font-medium ${
-                          currentUserId === 'u-6'
-                            ? 'bg-csmu text-white'
-                            : 'bg-paper-card border border-paper-border'
-                        }`}
-                      >
-                        2. 王冠廷（心理一・顯示「未評分」狀態）
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowGoogleAuthModal(true);
-                          setShowAvatarMenu(false);
-                        }}
-                        className="px-2.5 py-1 rounded text-left text-[11px] font-medium bg-paper-card border border-paper-border hover:border-csmu"
-                      >
-                        開啟 Google 校內信箱驗證視窗
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         </div>
       </header>
+
+      {/* Right-Side Slide-Over User Drawer */}
+      {currentUser && (
+        <div
+          className={`fixed inset-0 z-50 transition-opacity duration-300 ${
+            showAvatarMenu
+              ? 'opacity-100 pointer-events-auto'
+              : 'opacity-0 pointer-events-none'
+          }`}
+          aria-hidden={!showAvatarMenu}
+        >
+          {/* Backdrop */}
+          <div
+            onClick={() => setShowAvatarMenu(false)}
+            className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]"
+          />
+
+          {/* Slide-Over Panel */}
+          <aside
+            className={`fixed top-0 right-0 h-full w-80 max-w-[85vw] bg-paper-card border-l border-paper-border shadow-2xl flex flex-col justify-between transition-transform duration-300 ease-out ${
+              showAvatarMenu ? 'translate-x-0' : 'translate-x-full'
+            }`}
+          >
+            <div>
+              {/* Drawer Header */}
+              <div className="px-5 py-4 border-b border-paper-border flex items-start justify-between gap-3 bg-paper">
+                <div className="min-w-0">
+                  <p className="font-bold text-base text-ink truncate">
+                    {currentUser.nickname}
+                  </p>
+                  {currentUser.department && (
+                    <p className="text-xs text-csmu font-medium mt-0.5 truncate">
+                      {formatDeptGrade(currentUser.department)}
+                    </p>
+                  )}
+                  <p className="font-mono text-ink-muted text-[11px] mt-0.5 truncate">
+                    {currentUser.email}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAvatarMenu(false)}
+                  aria-label="關閉選單"
+                  className="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-paper-muted transition-colors shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Drawer Nav Items */}
+              <nav className="p-3 space-y-1 text-sm">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPersonalTab('listings');
+                    setActiveView('personal');
+                    setShowAvatarMenu(false);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-lg text-left hover:bg-paper-muted flex items-center justify-between font-medium text-ink transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Package className="w-4 h-4 text-csmu" />
+                    <span>我的商品</span>
+                  </span>
+                  <span className="font-mono text-xs text-ink-muted">
+                    {products.filter((p) => p.sellerId === currentUser.id).length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPersonalTab('favorites');
+                    setActiveView('personal');
+                    setShowAvatarMenu(false);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-lg text-left hover:bg-paper-muted flex items-center justify-between font-medium text-ink transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Heart className="w-4 h-4 text-terracotta" />
+                    <span>追蹤收藏</span>
+                  </span>
+                  <span className="font-mono text-xs text-ink-muted">
+                    {products.filter((p) => p.likedByMe).length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPersonalTab('subscriptions');
+                    setActiveView('personal');
+                    setShowAvatarMenu(false);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-lg text-left hover:bg-paper-muted flex items-center justify-between font-medium text-ink transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Bell className="w-4 h-4 text-csmu" />
+                    <span>關鍵字訂閱</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-csmu-light text-csmu font-mono text-[11px] font-semibold">
+                    {emailLogs.length} 封信
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPersonalTab('settings');
+                    setActiveView('personal');
+                    setShowAvatarMenu(false);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-lg text-left hover:bg-paper-muted flex items-center justify-between font-medium text-ink transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Settings className="w-4 h-4 text-ink-muted" />
+                    <span>設定 ＆ 驗證狀態</span>
+                  </span>
+                </button>
+              </nav>
+            </div>
+
+            {/* Drawer Footer: Single Logout Button */}
+            <div className="p-4 border-t border-paper-border bg-paper/50">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (supabase) {
+                    await supabase.auth.signOut().catch(() => {});
+                  }
+                  setCurrentUserId(null);
+                  setShowAvatarMenu(false);
+                  if (activeView === 'personal') {
+                    setActiveView('home');
+                  }
+                  showToast('已登出帳號');
+                }}
+                className="w-full px-4 py-2.5 rounded-lg border border-terracotta/30 bg-terracotta-light/40 hover:bg-terracotta-light text-sm font-bold text-terracotta flex items-center justify-center gap-2 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>登出</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
 
       {/* Toast Notification */}
       {toastMessage && (
@@ -1374,499 +1732,179 @@ export function App() {
               </section>
             )}
 
-            {/* 2. Popular Category Quick Entry (熱門分類快捷入口：手機版橫向滑動不佔高度、電腦版 8 欄網格) */}
-            <section className="space-y-2.5 sm:space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="font-serif text-base sm:text-lg font-bold text-ink">
-                  熱門結構化分類快捷入口
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setActiveView('browse')}
-                  className="text-xs font-bold text-csmu hover:underline"
-                >
-                  多重篩選器 →
-                </button>
-              </div>
-
-              <div className="flex overflow-x-auto no-scrollbar gap-2.5 pb-1 sm:grid sm:grid-cols-4 lg:grid-cols-8">
-                {CATEGORY_CONFIGS.map((cat) => {
-                  const count = products.filter((p) => p.category === cat.id).length;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => handleQuickCategoryClick(cat.id)}
-                      className="min-w-[132px] sm:min-w-0 p-3 sm:p-3.5 rounded-xl bg-paper-card border border-paper-border hover:border-csmu hover:shadow-subtle text-left flex flex-col justify-between gap-1.5 sm:gap-2 transition-all group shrink-0"
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-bold text-csmu group-hover:translate-x-0.5 transition-transform">
-                          {cat.shortName}
-                        </span>
-                        <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-paper-muted text-ink-muted">
-                          {count}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-ink-muted line-clamp-1 sm:line-clamp-2 leading-tight">
-                        {cat.subCategories
-                          .slice(0, 2)
-                          .map((s) => s.name.split(' ')[0])
-                          .join('、')}
-                      </p>
-                    </button>
-                  );
-                })}
-
-                {/* 8th Card: Wanted Board Entry */}
-                <button
-                  type="button"
-                  onClick={() => setActiveView('wanted')}
-                  className="min-w-[132px] sm:min-w-0 p-3 sm:p-3.5 rounded-xl bg-terracotta-light/60 border border-terracotta/30 hover:border-terracotta text-left flex flex-col justify-between gap-1.5 sm:gap-2 transition-all group shrink-0"
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-xs font-bold text-terracotta-dark">
-                      求購徵求專區
-                    </span>
-                    <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-terracotta text-white">
-                      {wantedPosts.length}
-                    </span>
+            {/* 5. Latest Listed Products Section (最新上架商品區 + 分類瀏覽與排序) */}
+            <section id="home-products" className="space-y-3 sm:space-y-4 scroll-mt-20">
+              {/* Inline Filter & Sort Panel (same as browse view) */}
+              <div className="p-3.5 sm:p-5 rounded-xl bg-paper-card border border-paper-border shadow-subtle space-y-3 sm:space-y-4">
+                <div className="flex items-center justify-between gap-2 border-b border-paper-border pb-2.5 sm:pb-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <SlidersHorizontal className="w-4 h-4 text-csmu shrink-0" />
+                    <h2 className="text-sm sm:text-base font-bold text-ink truncate">
+                      最新上架與分類排序
+                    </h2>
                   </div>
-                  <p className="text-[11px] text-terracotta-dark/80 line-clamp-1 sm:line-clamp-2 leading-tight">
-                    徵書/徵物・賣家主動報價
-                  </p>
-                </button>
-              </div>
-            </section>
-
-            {/* 3. Urgent Sale / Price Drop Zone (急售 / 降價專區) */}
-            <section
-              id="urgent-zone"
-              className="p-3.5 sm:p-6 rounded-xl bg-[#F4ECE4] border border-[#E0CFC1] space-y-3 sm:space-y-4"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 border-b border-[#E0CFC1] pb-2.5 sm:pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded bg-terracotta text-white text-[11px] sm:text-xs font-bold flex items-center gap-1 shrink-0">
-                    <Flame className="w-3.5 h-3.5" />
-                    急售 / 降價
-                  </span>
-                  <h2 className="font-serif text-sm sm:text-lg font-bold text-ink truncate">
-                    畢業退宿出清・實習前降價・即期惜食拆售
-                  </h2>
-                </div>
-                <span className="text-[11px] sm:text-xs text-ink-muted hidden sm:inline">
-                  食品與保養品自動檢核效期，30 天內自動標註「即期警示標籤」
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-                {urgentProducts.map((prod) => (
-                  <ProductCard
-                    key={prod.id}
-                    product={prod}
-                    seller={users.find((u) => u.id === prod.sellerId)}
-                    onSelect={setSelectedProduct}
-                    onToggleLike={handleToggleLike}
-                    onOpenSellerProfile={(sid, e) => {
-                      e.stopPropagation();
-                      setInspectedUserId(sid);
-                    }}
-                  />
-                ))}
-              </div>
-            </section>
-
-            {/* 4. Book Crossing & Academic Affairs 3C Charity Banner */}
-            <section className="p-4 sm:p-5 rounded-xl bg-csmu-light/70 border border-csmu/30 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-csmu text-white text-[11px] sm:text-xs font-bold">
-                    特色公益專區
-                  </span>
-                  <h3 className="text-sm sm:text-base font-bold text-csmu-dark">
-                    學校/社團二手課外書免費漂書 ＆ 教務處 3C 物資免費贈送
-                  </h3>
-                </div>
-                <p className="text-xs text-ink-muted leading-relaxed">
-                  匯集張啟華紀念圖書館漂書角與教務處畢業學長姐捐贈之工程計算機、護眼檯燈，提供本校在學同學 $0 免費索取傳承。
-                </p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedCategory('all');
-                    setOnlyBookCrossingOrFree(true);
-                    setActiveView('browse');
-                  }}
-                  className="w-full sm:w-auto px-4 py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs font-bold text-center"
-                >
-                  查看所有 $0 免費贈與 / 漂書 ({products.filter((p) => p.price === 0).length} 件) →
-                </button>
-              </div>
-            </section>
-
-            {/* 5. Latest Listed Products Section (最新上架商品區) */}
-            <section className="space-y-3 sm:space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 border-b border-paper-border pb-2.5 sm:pb-3">
-                <div>
-                  <h2 className="font-serif text-base sm:text-lg font-bold text-ink">
-                    最新上架商品區
-                  </h2>
-                  <p className="text-[11px] sm:text-xs text-ink-muted">
-                    點擊商品卡可檢視多張實拍圖、科目版次、有效期限、賣家誠信評價與公開問與答
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <select
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as SortOption)}
-                    className="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg border border-paper-border bg-paper-card text-xs font-semibold text-ink"
-                  >
-                    <option value="latest">排序：最新上架</option>
-                    <option value="price_asc">排序：價格低至高</option>
-                    <option value="price_desc">排序：價格高至低</option>
-                    <option value="most_liked">排序：最多人關注</option>
-                  </select>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveView('browse')}
-                    className="px-3.5 py-1.5 rounded-lg bg-ink text-white text-xs font-bold hover:bg-csmu transition-colors shrink-0"
-                  >
-                    進階篩選
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-                {filteredProducts.map((prod) => (
-                  <ProductCard
-                    key={prod.id}
-                    product={prod}
-                    seller={users.find((u) => u.id === prod.sellerId)}
-                    onSelect={setSelectedProduct}
-                    onToggleLike={handleToggleLike}
-                    onOpenSellerProfile={(sid, e) => {
-                      e.stopPropagation();
-                      setInspectedUserId(sid);
-                    }}
-                  />
-                ))}
-              </div>
-            </section>
-          </>
-        )}
-
-        {/* ==================== VIEW 2: CATEGORY & MULTI-FILTER EXPLORER (分類瀏覽頁) ==================== */}
-        {activeView === 'browse' && (
-          <section className="space-y-4 sm:space-y-6">
-            {/* Multi-Filter Panel (電腦版完整展開、手機版精簡橫向分類＋可收合進階篩選) */}
-            <div className="p-3.5 sm:p-5 rounded-xl bg-paper-card border border-paper-border shadow-subtle space-y-3 sm:space-y-4">
-              <div className="flex items-center justify-between gap-2 border-b border-paper-border pb-2.5 sm:pb-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <SlidersHorizontal className="w-4 h-4 text-csmu shrink-0" />
-                  <h2 className="text-sm sm:text-base font-bold text-ink truncate">
-                    分類瀏覽與多重篩選器
-                  </h2>
-                  <span className="text-xs text-ink-muted hidden lg:inline">
-                    （支援分類/科系、價格區間、新舊程度、校園交易地點交叉篩選）
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {/* Mobile Toggle Button for Detailed Filters */}
-                  <button
-                    type="button"
-                    onClick={() => setShowMobileFilters(!showMobileFilters)}
-                    className="md:hidden px-2.5 py-1 rounded bg-csmu-light text-csmu text-xs font-bold flex items-center gap-1"
-                  >
-                    <Filter className="w-3.5 h-3.5" />
-                    <span>
-                      {showMobileFilters ? '收起篩選' : `進階篩選${activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}`}
-                    </span>
-                  </button>
 
                   <button
                     type="button"
                     onClick={handleResetFilters}
-                    className="px-2.5 py-1 rounded border border-paper-border hover:border-ink text-xs font-semibold text-ink-muted hover:text-ink flex items-center gap-1"
+                    className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg border border-paper-border bg-paper hover:bg-paper-muted text-xs font-semibold text-ink-muted flex items-center gap-1 shrink-0"
                   >
-                    <RotateCcw className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                    <RotateCcw className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">重設所有篩選條件</span>
                     <span className="sm:hidden">重設</span>
                   </button>
                 </div>
-              </div>
 
-              {/* Filter Row 1: Main Categories (Swipeable single row on mobile, wrap on desktop) */}
-              <div className="space-y-1.5">
-                <span className="text-xs font-bold text-ink-muted hidden sm:block">
-                  1. 商品大分類：
-                </span>
-                <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap gap-1.5 pb-0.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedCategory('all');
-                      setSelectedSubCategory('全部');
-                    }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border shrink-0 transition-colors ${
-                      selectedCategory === 'all'
-                        ? 'bg-csmu text-white border-csmu'
-                        : 'bg-paper text-ink-muted border-paper-border hover:border-csmu'
-                    }`}
-                  >
-                    全部分類 ({products.length})
-                  </button>
-                  {CATEGORY_CONFIGS.map((cat) => (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedCategory(cat.id);
-                        setSelectedSubCategory('全部');
-                      }}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border shrink-0 transition-colors ${
-                        selectedCategory === cat.id
-                          ? 'bg-csmu text-white border-csmu'
-                          : 'bg-paper text-ink-muted border-paper-border hover:border-csmu'
-                      }`}
-                    >
-                      {cat.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Filter Row 1.5: Subcategories */}
-              {selectedCategory !== 'all' && (
-                <div className="p-2.5 sm:p-3 rounded-lg bg-paper border border-paper-border space-y-1.5">
-                  <span className="text-xs font-bold text-csmu block">
-                    細分科系 / 子分類：
+                {/* Row 1: Category Pills */}
+                <div className="space-y-1.5">
+                  <span className="text-xs font-bold text-ink-muted block">
+                    1. 商品大分類：
                   </span>
                   <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap gap-1.5 pb-0.5">
                     <button
                       type="button"
-                      onClick={() => setSelectedSubCategory('全部')}
-                      className={`px-2.5 py-1 rounded text-xs font-semibold border shrink-0 ${
-                        selectedSubCategory === '全部'
-                          ? 'bg-ink text-white border-ink'
-                          : 'bg-paper-card text-ink-muted border-paper-border'
+                      onClick={() => {
+                        setSelectedCategory('all');
+                        setSelectedSubCategory('全部');
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border shrink-0 transition-colors ${
+                        selectedCategory === 'all'
+                          ? 'bg-csmu text-white border-csmu'
+                          : 'bg-paper text-ink border-paper-border hover:border-csmu'
                       }`}
                     >
-                      全部子分類
+                      全部分類 ({products.filter((p) => p.status !== '已下架').length})
                     </button>
-                    {CATEGORY_CONFIGS.find(
-                      (c) => c.id === selectedCategory
-                    )?.subCategories.map((sub) => (
+                    {CATEGORY_CONFIGS.map((cat) => (
                       <button
-                        key={sub.name}
+                        key={cat.id}
                         type="button"
-                        onClick={() => setSelectedSubCategory(sub.name)}
-                        className={`px-2.5 py-1 rounded text-xs font-semibold border shrink-0 ${
-                          selectedSubCategory === sub.name
-                            ? 'bg-ink text-white border-ink'
-                            : 'bg-paper-card text-ink-muted border-paper-border hover:border-ink'
+                        onClick={() => {
+                          setSelectedCategory(cat.id);
+                          setSelectedSubCategory('全部');
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border shrink-0 transition-colors ${
+                          selectedCategory === cat.id
+                            ? 'bg-csmu text-white border-csmu'
+                            : 'bg-paper text-ink border-paper-border hover:border-csmu'
                         }`}
                       >
-                        {sub.name}
+                        {cat.name}
                       </button>
                     ))}
                   </div>
                 </div>
-              )}
 
-              {/* Compact Mobile Sort & Result Summary Bar (when detailed filters are collapsed) */}
-              {!showMobileFilters && (
-                <div className="flex md:hidden items-center justify-between gap-2 pt-1 text-xs">
-                  <select
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as SortOption)}
-                    className="px-2.5 py-1.5 rounded border border-csmu bg-csmu-light/40 text-xs font-bold text-csmu-dark"
-                  >
-                    <option value="latest">排序：最新上架</option>
-                    <option value="price_asc">排序：價格低至高</option>
-                    <option value="price_desc">排序：價格高至低</option>
-                    <option value="most_liked">排序：最多人關注</option>
-                  </select>
-                  <span className="font-mono text-ink-muted">
-                    共 <strong className="text-ink">{filteredProducts.length}</strong> 件商品
-                  </span>
-                </div>
-              )}
-
-              {/* Filter Row 2 & 3: Detailed Filters (Always visible on md+, collapsible on mobile) */}
-              <div className={`${showMobileFilters ? 'block' : 'hidden md:block'} space-y-3`}>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-                  {/* Price Range */}
-                  <div className="space-y-1">
-                    <label className="block text-xs font-bold text-ink-muted">
-                      2. 價格區間 (NT$)
-                    </label>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min={0}
-                        value={minPrice}
-                        onChange={(e) => setMinPrice(e.target.value)}
-                        placeholder="最低價"
-                        className="w-full px-2.5 py-1.5 rounded border border-paper-border bg-paper text-xs font-mono"
-                      />
-                      <span className="text-ink-faint">–</span>
-                      <input
-                        type="number"
-                        min={0}
-                        value={maxPrice}
-                        onChange={(e) => setMaxPrice(e.target.value)}
-                        placeholder="最高價"
-                        className="w-full px-2.5 py-1.5 rounded border border-paper-border bg-paper text-xs font-mono"
-                      />
+                {/* Row 2: Sort & Quick Checkboxes */}
+                <div className="pt-2 border-t border-paper-border">
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 text-xs">
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs font-bold text-ink-muted shrink-0">
+                        2. 排序方式：
+                      </label>
+                      <select
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value as SortOption)}
+                        className="px-3 py-1.5 rounded border border-csmu bg-csmu-light/40 text-xs font-bold text-csmu-dark"
+                      >
+                        <option value="random">預設隨機（收藏與急售優先）</option>
+                        <option value="latest">從新到舊（最新上架）</option>
+                        <option value="oldest">由舊到新（最早刊登）</option>
+                        <option value="price_asc">價格由低到高</option>
+                        <option value="price_desc">價格由高到低</option>
+                      </select>
                     </div>
-                  </div>
 
-                  {/* Condition */}
-                  <div className="space-y-1">
-                    <label className="block text-xs font-bold text-ink-muted">
-                      3. 新舊程度
+                    <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-paper-border bg-paper hover:border-csmu font-semibold text-ink cursor-pointer transition-colors">
+                      <input
+                        type="checkbox"
+                        checked={onlyNegotiable}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+                          setOnlyNegotiable(next);
+                          if (next) {
+                            setOnlyBookCrossingOrFree(false);
+                            setOnlyUrgent(false);
+                          }
+                        }}
+                        className="w-[18px] h-[18px] rounded border-paper-border accent-csmu cursor-pointer"
+                      />
+                      <span>僅看「可議價」</span>
                     </label>
-                    <select
-                      value={selectedCondition}
-                      onChange={(e) =>
-                        setSelectedCondition(e.target.value as '全部' | ItemCondition)
-                      }
-                      className="w-full px-3 py-1.5 rounded border border-paper-border bg-paper text-xs font-medium"
-                    >
-                      <option value="全部">全部新舊程度</option>
-                      <option value="全新未拆">全新未拆</option>
-                      <option value="九成新">九成新</option>
-                      <option value="八成新">八成新</option>
-                      <option value="有使用痕跡/畫記">有使用痕跡/畫記</option>
-                    </select>
-                  </div>
 
-                  {/* Meetup Location */}
-                  <div className="space-y-1">
-                    <label className="block text-xs font-bold text-ink-muted">
-                      4. 校園交易地點
+                    <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-paper-border bg-paper hover:border-csmu font-semibold text-csmu-dark cursor-pointer transition-colors">
+                      <input
+                        type="checkbox"
+                        checked={onlyBookCrossingOrFree}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+                          setOnlyBookCrossingOrFree(next);
+                          if (next) {
+                            setOnlyNegotiable(false);
+                            setOnlyUrgent(false);
+                          }
+                        }}
+                        className="w-[18px] h-[18px] rounded border-paper-border accent-csmu cursor-pointer"
+                      />
+                      <span>僅看「免費商品」</span>
                     </label>
-                    <select
-                      value={selectedLocation}
-                      onChange={(e) =>
-                        setSelectedLocation(e.target.value as '全部' | MeetupLocation)
-                      }
-                      className="w-full px-3 py-1.5 rounded border border-paper-border bg-paper text-xs font-medium"
-                    >
-                      <option value="全部">全部中山醫面交地點</option>
-                      {CSMU_MEETUP_LOCATIONS.map((loc) => (
-                        <option key={loc} value={loc}>
-                          {loc}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
 
-                  {/* Sort Select */}
-                  <div className="space-y-1">
-                    <label className="block text-xs font-bold text-ink-muted">
-                      5. 排序方式
+                    <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-paper-border bg-paper hover:border-terracotta font-semibold text-terracotta-dark cursor-pointer transition-colors">
+                      <input
+                        type="checkbox"
+                        checked={onlyUrgent}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+                          setOnlyUrgent(next);
+                          if (next) {
+                            setOnlyNegotiable(false);
+                            setOnlyBookCrossingOrFree(false);
+                          }
+                        }}
+                        className="w-[18px] h-[18px] rounded border-paper-border accent-terracotta cursor-pointer"
+                      />
+                      <span>僅看「急售」</span>
                     </label>
-                    <select
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value as SortOption)}
-                      className="w-full px-3 py-1.5 rounded border border-csmu bg-csmu-light/40 text-xs font-bold text-csmu-dark"
-                    >
-                      <option value="latest">最新上架</option>
-                      <option value="price_asc">價格低至高</option>
-                      <option value="price_desc">價格高至低</option>
-                      <option value="most_liked">最多人關注 (收藏數)</option>
-                    </select>
+
+                    <span className="ml-auto font-mono text-ink-muted">
+                      共篩選出 <strong className="text-ink">{filteredProducts.length}</strong> 件商品
+                    </span>
                   </div>
-                </div>
-
-                {/* Filter Row 3: Quick Checkboxes */}
-                <div className="flex flex-wrap items-center gap-3 sm:gap-5 pt-2 border-t border-paper-border text-xs">
-                  <label className="flex items-center gap-1.5 font-semibold text-ink cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={onlyActiveStatus}
-                      onChange={(e) => setOnlyActiveStatus(e.target.checked)}
-                      className="rounded text-csmu focus:ring-csmu"
-                    />
-                    <span>僅顯示「上架中」</span>
-                  </label>
-
-                  <label className="flex items-center gap-1.5 font-semibold text-ink cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={onlyNegotiable}
-                      onChange={(e) => setOnlyNegotiable(e.target.checked)}
-                      className="rounded text-csmu focus:ring-csmu"
-                    />
-                    <span>僅看「可議價」</span>
-                  </label>
-
-                  <label className="flex items-center gap-1.5 font-semibold text-csmu-dark cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={onlyBookCrossingOrFree}
-                      onChange={(e) => setOnlyBookCrossingOrFree(e.target.checked)}
-                      className="rounded text-csmu focus:ring-csmu"
-                    />
-                    <span>僅看「免費漂書 / 公益贈送 ($0)」</span>
-                  </label>
-
-                  <span className="ml-auto font-mono text-ink-muted">
-                    共篩選出 <strong className="text-ink">{filteredProducts.length}</strong> 件商品
-                  </span>
                 </div>
               </div>
-            </div>
 
-            {/* Filtered Results Grid */}
-            {filteredProducts.length === 0 ? (
-              <div className="p-8 sm:p-12 rounded-xl bg-paper-card border border-dashed border-paper-border text-center space-y-3">
-                <p className="text-sm sm:text-base font-bold text-ink">
-                  沒有找到符合目前篩選條件的商品
-                </p>
-                <p className="text-xs text-ink-muted">
-                  您可以放寬篩選條件、設定「關鍵字訂閱」讓系統在到貨時自動寄信給您，或前往「求購專區」主動張貼需求！
-                </p>
-                <div className="flex items-center justify-center gap-3 pt-2">
+              {filteredProducts.length === 0 ? (
+                <div className="p-8 sm:p-10 rounded-xl bg-paper-card border border-dashed border-paper-border text-center space-y-2">
+                  <p className="text-sm font-bold text-ink">
+                    沒有找到符合目前篩選條件的商品
+                  </p>
                   <button
                     type="button"
                     onClick={handleResetFilters}
-                    className="px-4 py-2 rounded-lg border border-paper-border bg-paper text-xs font-bold"
+                    className="px-4 py-1.5 rounded-lg bg-csmu text-white text-xs font-bold"
                   >
-                    清除篩選條件
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveView('wanted')}
-                    className="px-4 py-2 rounded-lg bg-csmu text-white text-xs font-bold"
-                  >
-                    前往求購專區發布需求
+                    重設所有篩選條件
                   </button>
                 </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-                {filteredProducts.map((prod) => (
-                  <ProductCard
-                    key={prod.id}
-                    product={prod}
-                    seller={users.find((u) => u.id === prod.sellerId)}
-                    onSelect={setSelectedProduct}
-                    onToggleLike={handleToggleLike}
-                    onOpenSellerProfile={(sid, e) => {
-                      e.stopPropagation();
-                      setInspectedUserId(sid);
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
+              ) : (
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
+                  {filteredProducts.map((prod) => (
+                    <ProductCard
+                      key={prod.id}
+                      product={prod}
+                      seller={users.find((u) => u.id === prod.sellerId)}
+                      onSelect={setSelectedProduct}
+                      onToggleLike={handleToggleLike}
+                      onOpenSellerProfile={(sid, e) => {
+                        e.stopPropagation();
+                        setInspectedUserId(sid);
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
         )}
 
         {/* ==================== VIEW 3: WANTED BOARD (求購專區) ==================== */}
@@ -1880,14 +1918,14 @@ export function App() {
                 ...postData,
                 id: `w-${Date.now()}`,
                 requesterId: currentUser.id,
-                requesterName: currentUser.name,
-                requesterDept: currentUser.department,
-                createdAt: '2026-11-10 剛剛',
+                requesterName: currentUser.nickname,
+                requesterDept: formatDeptGrade(currentUser.department),
+                createdAt: new Date().toISOString().slice(0, 10),
                 status: '徵求中',
                 responsesCount: 0,
               };
               setWantedPosts((prev) => [nextPost, ...prev]);
-              showToast('✓ 已刊登求購需求！若有賣家回應將同步寄送通知至您的校內信箱。');
+              showToast('✓ 已刊登求購需求！');
             }}
             onRespondToWanted={(post) => {
               if (!currentUser) {
@@ -1901,8 +1939,74 @@ export function App() {
                     : w
                 )
               );
+
+              // Open or reuse 1-on-1 chat room with the requester
+              const partnerId = post.requesterId;
+              const respondText = `您好！我看到您在求購專區徵求《${post.title}》（${post.budgetText}），我手邊有這件商品，方便討論細節與面交時間嗎？`;
+              const respondMsg = {
+                id: `m-${Date.now()}`,
+                senderId: currentUser.id,
+                text: respondText,
+                timestamp: '剛剛',
+              };
+              const existingThread = chats.find((t) => {
+                const involvesMe =
+                  t.buyerId === currentUser.id || t.sellerId === currentUser.id;
+                if (!involvesMe) return false;
+                const otherId =
+                  t.buyerId === currentUser.id ? t.sellerId : t.buyerId;
+                return otherId === partnerId;
+              });
+
+              if (existingThread) {
+                setChats((prev) => {
+                  const updated: ChatThread = {
+                    ...existingThread,
+                    updatedAt: '剛剛',
+                    unreadCount: existingThread.unreadCount + 1,
+                    messages: [...existingThread.messages, respondMsg],
+                  };
+                  return [updated, ...prev.filter((t) => t.id !== existingThread.id)];
+                });
+                setActiveChatThreadId(existingThread.id);
+              } else {
+                const fallbackProductId = products[0]?.id || 'p-1';
+                const newThread: ChatThread = {
+                  id: `chat-${Date.now()}`,
+                  productId: fallbackProductId,
+                  buyerId: partnerId,
+                  sellerId: currentUser.id,
+                  updatedAt: '剛剛',
+                  unreadCount: 1,
+                  messages: [respondMsg],
+                };
+                setChats((prev) => [newThread, ...prev]);
+                setActiveChatThreadId(newThread.id);
+              }
+
+              // Record email notification for the requester (persisted to Supabase email_logs)
+              const requesterUser = users.find((u) => u.id === post.requesterId);
+              const targetEmail = requesterUser?.email || 'member@csmu.edu.tw';
+              const newEmailLog: EmailNotificationLog = {
+                id: `mail-${Date.now()}`,
+                toEmail: targetEmail,
+                subject: `【大慶拾物所】${currentUser.nickname} 回應了您的求購需求：《${post.title}》`,
+                keyword: post.title,
+                productId: post.id,
+                productTitle: post.title,
+                productPrice: 0,
+                sentAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+                read: false,
+              };
+              setEmailLogs((prev) => [newEmailLog, ...prev]);
+              void dispatchNotificationEmail({
+                to: targetEmail,
+                subject: newEmailLog.subject,
+                bodyText: `您好 ${post.requesterName}：\n\n${currentUser.nickname} 在求購專區回應了您的需求《${post.title}》（${post.budgetText}）：\n\n「${respondText}」\n\n請登入大慶拾物所查看站內私訊！`,
+              });
+
               showToast(
-                `已向求購人「${post.requesterName}」發送站內私訊與信箱通知！`
+                `✓ 已向「${post.requesterName}」開啟私訊並發送電子信箱通知（${targetEmail}）！`
               );
               setShowChatModal(true);
             }}
@@ -1913,6 +2017,10 @@ export function App() {
                 )
               );
               showToast('✓ 已將求購需求標記為「已徵得」！');
+            }}
+            onRemoveWantedPost={(postId) => {
+              setWantedPosts((prev) => prev.filter((w) => w.id !== postId));
+              showToast('✓ 已下架此求購徵求');
             }}
             onRequireLogin={() => setShowGoogleAuthModal(true)}
           />
@@ -1957,10 +2065,10 @@ export function App() {
               setSubscriptions((prev) => prev.filter((s) => s.id !== subId));
               showToast('已移除關鍵字訂閱');
             }}
-            onUpdateProfile={(nickname, department) => {
+            onUpdateProfile={(nickname, department, bio) => {
               setUsers((prev) =>
                 prev.map((u) =>
-                  u.id === currentUser.id ? { ...u, nickname, department } : u
+                  u.id === currentUser.id ? { ...u, nickname, department, bio } : u
                 )
               );
             }}
@@ -1983,78 +2091,80 @@ export function App() {
         <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-6">
           <div className="space-y-2">
             <h3 className="font-serif text-sm font-bold text-ink">
-              大慶拾物所｜中山醫學大學二手交換平台
+              大慶拾物所｜中山醫生活圈二手交流站
             </h3>
             <p className="leading-relaxed">
-              專為中山醫四大學院與附設醫院實習生打造的校園無金流二手教材、宿舍家電與公益漂書交流站。
+              由「拾物者」品牌獨立營運，服務大慶與中山醫周邊生活圈的無金流二手教材、宿舍家電與公益漂書交流站。
             </p>
           </div>
 
           <div className="space-y-1.5">
-            <h4 className="font-bold text-ink">推薦校園公開面交點</h4>
+            <h4 className="font-bold text-ink">平台規範與政策</h4>
             <ul className="space-y-1">
-              <li>• 正心樓一樓郵局前 / 中庭廣場</li>
-              <li>• 誠愛樓一樓大廳入口</li>
-              <li>• 張啟華紀念圖書館 1F 漂書角</li>
-              <li>• 杏樓（學生餐廳 / 宿舍門口）</li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setLegalDocType('privacy')}
+                  className="hover:text-csmu hover:underline transition-colors"
+                >
+                  • 隱私權政策
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setLegalDocType('antifraud')}
+                  className="hover:text-csmu hover:underline transition-colors"
+                >
+                  • 防詐騙宣導
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setLegalDocType('terms')}
+                  className="hover:text-csmu hover:underline transition-colors"
+                >
+                  • 平台通用服務條款
+                </button>
+              </li>
             </ul>
+            <p className="text-[11px] text-ink-faint pt-1">
+              本平台由「拾物者」品牌獨立營運，非各大學官方網站。
+            </p>
           </div>
 
           <div className="space-y-1.5">
             <h4 className="font-bold text-ink">平台規範與效期檢核</h4>
             <ul className="space-y-1">
-              <li>• 食品與彩妝保養品強制標註有效期限</li>
-              <li>• 過期商品系統自動攔截禁止上架</li>
+              <li>• 禁止販售食品與彩妝保養品</li>
+              <li>• 如物品有有效期限請註明</li>
               <li>• 嚴禁加價黃牛票券、處方藥品與菸酒</li>
               <li>• 私訊含外部連結自動觸發防詐警示</li>
             </ul>
           </div>
 
           <div className="space-y-2">
-            <h4 className="font-bold text-ink">快速功能捷徑</h4>
-            <div className="flex flex-wrap gap-2">
+            <h4 className="font-bold text-ink">品牌電子報</h4>
+            <div className="flex flex-col items-start gap-2">
               <button
                 type="button"
                 onClick={() => {
-                  setEditingProduct(null);
-                  setShowListingModal(true);
+                  setNewsletterEmail(currentUser?.email || '');
+                  setShowNewsletterModal(true);
                 }}
-                className="px-2.5 py-1 rounded bg-paper-card border border-paper-border hover:border-csmu text-ink"
+                className="px-2.5 py-1 rounded bg-csmu-light text-csmu hover:bg-csmu hover:text-white border border-csmu/40 font-semibold flex items-center gap-1.5 transition-colors"
               >
-                ISBN 掃描上架
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPersonalTab('subscriptions');
-                  setActiveView('personal');
-                }}
-                className="px-2.5 py-1 rounded bg-paper-card border border-paper-border hover:border-csmu text-ink"
-              >
-                關鍵字信箱訂閱
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowSafetyModal(true)}
-                className="px-2.5 py-1 rounded bg-paper-card border border-paper-border hover:border-csmu text-ink"
-              >
-                防詐面交守則
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateTo('/admin')}
-                className="px-2.5 py-1 rounded bg-stone-800 text-stone-200 hover:text-white border border-stone-700 font-semibold"
-                title="管理員獨立後台網址 (/admin)"
-              >
-                管理員獨立後台 (/admin)
+                <Mail className="w-3.5 h-3.5" />
+                <span>訂閱拾物者電子報</span>
               </button>
             </div>
           </div>
         </div>
       </footer>
 
-      {/* Mobile Fixed Bottom Navigation Bar (手機版專屬底部導覽列，徹底解決頂部擁擠問題) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-paper-card/95 backdrop-blur-md border-t border-paper-border px-2 py-1.5 grid grid-cols-5 items-center shadow-2xl">
+      {/* Mobile Fixed Bottom Navigation Bar (手機版專屬底部導覽列) */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-paper-card/95 backdrop-blur-md border-t border-paper-border px-2 py-1.5 grid grid-cols-4 items-center shadow-2xl">
         <button
           type="button"
           onClick={() => {
@@ -2072,20 +2182,6 @@ export function App() {
         <button
           type="button"
           onClick={() => {
-            setActiveView('browse');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          className={`flex flex-col items-center justify-center py-1 gap-0.5 rounded-lg text-[11px] font-bold transition-colors ${
-            activeView === 'browse' ? 'text-csmu' : 'text-ink-muted'
-          }`}
-        >
-          <SlidersHorizontal className="w-4 h-4" />
-          <span>分類篩選</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
             if (!currentUser || !currentUser.isGoogleVerified) {
               setShowGoogleAuthModal(true);
               return;
@@ -2095,8 +2191,8 @@ export function App() {
           }}
           className="flex flex-col items-center justify-center -mt-3 py-2 px-2 rounded-xl bg-csmu text-white text-[11px] font-bold shadow-md border border-csmu-dark"
         >
-          <Barcode className="w-4 h-4" />
-          <span>上架/掃書</span>
+          <Plus className="w-4 h-4" />
+          <span>我要上架</span>
         </button>
 
         <button
@@ -2258,9 +2354,158 @@ export function App() {
         />
       )}
 
-      {/* 7. Campus Safety Guide Modal */}
-      {showSafetyModal && (
-        <SafetyGuideModal onClose={() => setShowSafetyModal(false)} />
+      {/* 7. Formal White-Paper Legal Documents Modal (隱私權政策 / 防詐騙宣導 / 平台通用服務條款) */}
+      {legalDocType && (
+        <LegalDocumentModal
+          activeDoc={legalDocType}
+          onChangeDoc={setLegalDocType}
+          onClose={() => setLegalDocType(null)}
+        />
+      )}
+
+      {/* Unfavorite Double-Confirmation Modal (取消愛心雙重確認) */}
+      {pendingUnlikeProduct && (
+        <div
+          className="fixed inset-0 z-50 bg-ink/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setPendingUnlikeProduct(null)}
+        >
+          <div
+            className="bg-paper-card border border-paper-border rounded-xl max-w-sm w-full p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-ink">
+                確定要取消收藏這件商品嗎？
+              </h3>
+              <p className="text-xs text-ink-muted leading-relaxed">
+                取消後「<strong className="text-ink">{pendingUnlikeProduct.title}</strong>」將從您的追蹤清單中移除。
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-paper-border">
+              <button
+                type="button"
+                onClick={() => setPendingUnlikeProduct(null)}
+                className="px-4 py-2 rounded-lg border border-paper-border bg-paper hover:bg-paper-muted text-xs font-bold text-ink"
+              >
+                保留收藏
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmUnlike}
+                className="px-4 py-2 rounded-lg bg-terracotta hover:bg-terracotta-dark text-white text-xs font-bold transition-colors"
+              >
+                確定取消收藏
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 7.5 Brand Mission & ESG Methodology Modal (拾物者理念與減廢成效計算說明) */}
+      {showMissionModal && (
+        <div
+          className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
+          onClick={() => setShowMissionModal(false)}
+        >
+          <div
+            className="bg-white text-ink border border-paper-border rounded-xl max-w-2xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-paper-border bg-paper flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/logo.png"
+                  alt="拾物者 Logo"
+                  className="w-8 h-8 rounded-full object-cover shrink-0"
+                />
+                <div>
+                  <h3 className="font-serif text-base sm:text-lg font-bold text-ink">
+                    關於「拾物者」與校園減廢成效計算
+                  </h3>
+                  <p className="text-[11px] text-ink-muted">
+                    讓二手好物在校園生活圈持續循環，把每一次選擇化為真實環境影響力
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMissionModal(false)}
+                className="text-xs font-bold text-ink-muted hover:text-ink px-2 py-1"
+              >
+                關閉
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-5 text-xs sm:text-sm text-ink-muted leading-relaxed">
+              <section className="space-y-1.5">
+                <h4 className="font-serif text-sm sm:text-base font-bold text-ink border-l-4 border-csmu pl-2.5">
+                  一、我們為什麼建立「拾物所」？
+                </h4>
+                <p>
+                  每逢學期結束、換宿與畢業季，大學生活圈總有大量仍完好的原文教科書、小冰箱、電風扇、檯燈與宿舍用品因為「帶不走、不好賣」而被直接丟棄。
+                  <strong className="text-ink">「拾物者」</strong>希望從最貼近日常的大學生活圈出發，用零門檻、無金流抽成的方式，讓閒置物品在同一個生活圈裡找到下一位珍惜它的主人。
+                </p>
+              </section>
+
+              <section className="space-y-1.5">
+                <h4 className="font-serif text-sm sm:text-base font-bold text-ink border-l-4 border-csmu pl-2.5">
+                  二、在地當面交換，省下看不見的包材與物流浪費
+                </h4>
+                <p>
+                  相較於一般網購二手平台需要消耗破壞袋、紙箱、防撞氣泡膜並經由貨車跨縣市配送，本平台鼓勵在周邊公開地標<strong className="text-ink">當面驗貨交接</strong>——不僅讓交易更安全透明，每一次面交更能直接省下約 <span className="font-mono text-ink font-semibold">0.12～0.48 kg</span> 一次性網購包材與 <span className="font-mono text-ink font-semibold">0.45～1.35 kg CO2e</span> 的物流運輸碳排。
+                </p>
+              </section>
+
+              <section className="space-y-2">
+                <h4 className="font-serif text-sm sm:text-base font-bold text-ink border-l-4 border-csmu pl-2.5">
+                  三、我們如何嚴謹計算減廢與減碳成效（拒絕漂綠）
+                </h4>
+                <p>
+                  為確保永續數據具公信力、不誇大灌水，平台依據台灣環境部產品碳足跡資料庫、IPCC、Water Footprint Network 與 Ecoinvent 3.8 靜態係數，從三個面向保守核算每件成功循環的物品：
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs">
+                  <div className="p-3 rounded-lg bg-paper border border-paper-border space-y-1">
+                    <p className="font-bold text-csmu">1. 避免新品製造碳排</p>
+                    <p className="text-[11px] text-ink-muted">
+                      依材質淨重（塑膠、棉織品、金屬、紙書、3C電路板等 8 大類）乘上製造係數，並依新舊成色折算替代率（A級100% / B級80% / C級55%）。
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-paper border border-paper-border space-y-1">
+                    <p className="font-bold text-terracotta">2. 免除末端焚化碳排</p>
+                    <p className="text-[11px] text-ink-muted">
+                      物品免於當次丟棄進入焚化爐，實際省下的焚化處置碳排與廢棄物淨重以 100% 核實計入。
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-paper border border-paper-border space-y-1">
+                    <p className="font-bold text-ink">3. 虛擬水與包材節省</p>
+                    <p className="text-[11px] text-ink-muted">
+                      同步計算減少新品製造所省下的虛擬水資源（公升），以及校園面交省下的網購物流碳排與包材重量。
+                    </p>
+                  </div>
+                </div>
+              </section>
+
+              <section className="space-y-1.5">
+                <h4 className="font-serif text-sm sm:text-base font-bold text-ink border-l-4 border-terracotta pl-2.5">
+                  四、從拾物所出發，走進更廣的永續行動
+                </h4>
+                <p>
+                  「拾物所」是「拾物者」永續藍圖的第一步。除了校園二手循環平台，我們也將持續推動社區公園清理、淨街行動與環境議題講座——從「拾起一件好物」到「拾起對環境的在乎」，邀請你一起把環保變成日常裡最自然的小事。
+                </p>
+              </section>
+            </div>
+
+            <div className="px-6 py-3 border-t border-paper-border bg-paper flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowMissionModal(false)}
+                className="px-5 py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs font-bold transition-colors"
+              >
+                開始逛逛二手好物
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* 8. Google Workspace (@csmu.edu.tw) Account Verification Modal */}
@@ -2271,7 +2516,7 @@ export function App() {
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-csmu" />
                 <h3 className="text-base font-bold text-ink">
-                  中山醫學大學 Google 帳號驗證
+                  Google 帳號驗證
                 </h3>
               </div>
               <button
@@ -2287,58 +2532,25 @@ export function App() {
               請使用 Google 帳號登入，登入後可選擇「中山醫學生」或「校外人士」並設定個人暱稱，即可開始瀏覽、私訊或上架商品。
             </p>
 
-            {supabase && (
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!supabase) return;
-                  const { error } = await supabase.auth.signInWithOAuth({
-                    provider: 'google',
-                    options: { redirectTo: window.location.origin },
-                  });
-                  if (error) {
-                    showToast(`登入失敗：${error.message}`);
-                  }
-                }}
-                className="w-full py-2.5 px-4 rounded-lg bg-csmu text-white text-sm font-bold hover:bg-csmu-dark transition-colors flex items-center justify-center gap-2"
-              >
-                使用 Google 帳號登入
-              </button>
-            )}
-
-            <div className="pt-2 border-t border-paper-border space-y-2">
-              <p className="text-[11px] font-medium text-ink-muted">
-                快速體驗（測試帳號切換）：
-              </p>
-              {users.slice(0, 3).map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => {
-                    setCurrentUserId(u.id);
-                    setUsers((prev) =>
-                      prev.map((item) =>
-                        item.id === u.id
-                          ? { ...item, isGoogleVerified: true }
-                          : item
-                      )
-                    );
-                    setShowGoogleAuthModal(false);
-                    showToast(`✓ 已透過 Google 驗證登入：${u.name} (${u.email})`);
-                  }}
-                  className="w-full p-3 rounded-lg bg-paper hover:bg-csmu-light/60 border border-paper-border hover:border-csmu flex items-center gap-3 text-left transition-colors"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-ink">
-                      使用 {u.name} 的校內 Google 帳號繼續
-                    </p>
-                    <p className="text-[11px] font-mono text-ink-muted">
-                      {u.email}｜{u.department}
-                    </p>
-                  </div>
-                </button>
-              ))}
-            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                if (!supabase) {
+                  showToast('尚未設定 Supabase 環境變數，無法啟動 Google 登入');
+                  return;
+                }
+                const { error } = await supabase.auth.signInWithOAuth({
+                  provider: 'google',
+                  options: { redirectTo: window.location.origin },
+                });
+                if (error) {
+                  showToast(`登入失敗：${error.message}`);
+                }
+              }}
+              className="w-full py-2.5 px-4 rounded-lg bg-csmu text-white text-sm font-bold hover:bg-csmu-dark transition-colors flex items-center justify-center gap-2"
+            >
+              使用 Google 帳號登入
+            </button>
           </div>
         </div>
       )}
@@ -2465,6 +2677,89 @@ export function App() {
             >
               完成設定並開始使用
             </button>
+          </form>
+        </div>
+      )}
+      {/* 8. Newsletter Subscription Modal (訂閱拾物者電子報) */}
+      {showNewsletterModal && (
+        <div className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const email = newsletterEmail.trim();
+              if (!email) return;
+              const alreadySubscribed = subscriptions.some(
+                (s) =>
+                  s.keyword === '拾物者電子報' &&
+                  s.email.toLowerCase() === email.toLowerCase()
+              );
+              if (alreadySubscribed) {
+                showToast('此信箱已經訂閱過拾物者電子報囉！');
+                setShowNewsletterModal(false);
+                return;
+              }
+              const nextSub: KeywordSubscription = {
+                id: `sub-news-${Date.now()}`,
+                keyword: '拾物者電子報',
+                categoryFilter: '品牌電子報',
+                email,
+                createdAt: new Date().toISOString().slice(0, 10),
+                matchedProductIds: [],
+              };
+              setSubscriptions((prev) => [nextSub, ...prev]);
+              setShowNewsletterModal(false);
+              setNewsletterEmail('');
+              showToast(`✓ 已成功訂閱拾物者電子報（${email}）！`);
+            }}
+            className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-paper-border pb-3">
+              <div className="flex items-center gap-2">
+                <Mail className="w-5 h-5 text-csmu" />
+                <h3 className="text-base font-bold text-ink">訂閱拾物者電子報</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNewsletterModal(false)}
+                className="text-xs text-ink-muted hover:text-ink"
+              >
+                關閉
+              </button>
+            </div>
+
+            <p className="text-xs text-ink-muted leading-relaxed">
+              每月精選 1～2 次寄送，與你分享校園減廢減碳月報、拾物者淨灘／公園清理活動與環保講座報名資訊（可隨時一鍵退訂）。
+            </p>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-ink">
+                接收電子報的信箱 *
+              </label>
+              <input
+                type="email"
+                required
+                value={newsletterEmail}
+                onChange={(e) => setNewsletterEmail(e.target.value)}
+                placeholder="name@gmail.com"
+                className="w-full px-3.5 py-2 rounded-lg border border-paper-border bg-paper text-sm text-ink focus:outline-none focus:border-csmu"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowNewsletterModal(false)}
+                className="px-4 py-2 rounded-lg border border-paper-border text-xs font-semibold text-ink-muted hover:text-ink"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs font-bold transition-colors"
+              >
+                確認訂閱
+              </button>
+            </div>
           </form>
         </div>
       )}

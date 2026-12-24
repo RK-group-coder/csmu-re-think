@@ -10,7 +10,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { Product, UserProfile } from '../types';
-import { formatPrice } from '../utils/helpers';
+import { formatPrice, formatDeptGrade } from '../utils/helpers';
 
 interface UserProfileModalProps {
   user: UserProfile;
@@ -28,7 +28,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const [activeTab, setActiveTab] = useState<'selling' | 'sold' | 'reviews'>('selling');
 
   const sellingProducts = allProducts.filter(
-    (p) => p.sellerId === user.id && (p.status === '上架中' || p.status === '保留中')
+    (p) => p.sellerId === user.id && p.status === '上架中'
   );
   const soldProducts = allProducts.filter(
     (p) => p.sellerId === user.id && p.status === '已售出'
@@ -57,32 +57,23 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-bold text-ink">{user.nickname}</h2>
-                <span className="text-xs font-mono text-ink-muted">
-                  ({user.name}｜學號 {user.studentIdMasked})
-                </span>
               </div>
-              <p className="text-xs text-ink-muted">
-                {user.department}｜Google 校內信箱：{user.email}
-              </p>
+              <p className="text-xs text-ink-muted">{formatDeptGrade(user.department)}</p>
 
-              {/* Integrity Badges */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                {user.badges.map((badge) => (
-                  <span
-                    key={badge}
-                    className="px-2.5 py-0.5 rounded bg-csmu-light text-csmu text-xs font-semibold flex items-center gap-1"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    {badge}
-                  </span>
-                ))}
-                {user.accountStatus !== '正常' && (
+              {user.bio && (
+                <p className="text-xs text-ink leading-relaxed pt-1 whitespace-pre-wrap">
+                  {user.bio}
+                </p>
+              )}
+
+              {user.accountStatus !== '正常' && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
                   <span className="px-2.5 py-0.5 rounded bg-red-100 text-red-900 border border-red-300 text-xs font-bold flex items-center gap-1">
                     <AlertTriangle className="w-3.5 h-3.5" />
                     帳號狀態：{user.accountStatus}
                   </span>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
             {/* Rating Box */}
@@ -283,6 +274,26 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     </div>
 
                     <p className="text-sm text-ink">{rev.comment}</p>
+
+                    {rev.images && rev.images.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {rev.images.map((imgUrl, idx) => (
+                          <a
+                            key={idx}
+                            href={imgUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="block w-16 h-16 rounded-lg overflow-hidden border border-paper-border hover:border-csmu transition-colors"
+                          >
+                            <img
+                              src={imgUrl}
+                              alt={`評價照片 ${idx + 1}`}
+                              className="w-full h-full object-cover"
+                            />
+                          </a>
+                        ))}
+                      </div>
+                    )}
 
                     {rev.tags.length > 0 && (
                       <div className="flex flex-wrap gap-1.5 pt-1">
