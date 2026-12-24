@@ -104,6 +104,7 @@ import { UserProfileModal } from './components/UserProfileModal';
 import { WantedBoardView } from './components/WantedBoardView';
 import { PersonalCenterView } from './components/PersonalCenterView';
 import { AdminDashboardView } from './components/AdminDashboardView';
+import { AdminPasswordGate } from './components/AdminPasswordGate';
 
 type MainView = 'home' | 'wanted' | 'personal';
 type SortOption = 'random' | 'latest' | 'oldest' | 'price_asc' | 'price_desc' | 'most_liked';
@@ -164,6 +165,13 @@ export function App() {
 
   const isSuperAdmin = routeMode === 'super_admin';
   const isAdminRoute = routeMode === 'site_admin' || routeMode === 'super_admin';
+  const adminGateKey = isSuperAdmin ? 'hq' : currentSite.siteId;
+  const [adminUnlockedTick, setAdminUnlockedTick] = useState(0);
+  const isAdminUnlocked = useMemo(() => {
+    void adminUnlockedTick;
+    if (typeof window === 'undefined') return false;
+    return sessionStorage.getItem(`admin_unlocked_${adminGateKey}`) === '1';
+  }, [adminGateKey, adminUnlockedTick]);
   const activeSyncSiteId = isSuperAdmin
     ? hqSiteFilter === 'all'
       ? undefined
@@ -1151,8 +1159,23 @@ export function App() {
     onlyBookCrossingOrFree,
   ].filter(Boolean).length;
 
-  // Standalone Admin Route (/admin) - Completely separate dedicated URL
+  // Standalone Admin Route - Password-gated via Supabase server-side RPC (zero password in frontend JS)
   if (isAdminRoute) {
+    if (!isAdminUnlocked) {
+      return (
+        <AdminPasswordGate
+          siteId={adminGateKey}
+          portalTitle={
+            isSuperAdmin
+              ? '拾物者｜全台跨校總後台'
+              : `${currentSite.siteName}｜管理員後台管理系統`
+          }
+          onUnlocked={() => setAdminUnlockedTick((n) => n + 1)}
+          onReturnToStorefront={() => navigateTo('/')}
+        />
+      );
+    }
+
     return (
       <div className="min-h-screen flex flex-col bg-paper text-ink">
         {/* Dedicated Admin Portal Header */}
@@ -1180,14 +1203,26 @@ export function App() {
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => navigateTo('/')}
-              className="px-4 py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-sm"
-            >
-              <span>返回前台二手交換平台</span>
-              <span>→</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  sessionStorage.removeItem(`admin_unlocked_${adminGateKey}`);
+                  setAdminUnlockedTick((n) => n + 1);
+                }}
+                className="px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold transition-colors"
+              >
+                鎖定後台
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo('/')}
+                className="px-4 py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-sm"
+              >
+                <span>返回前台二手交換平台</span>
+                <span>→</span>
+              </button>
+            </div>
           </div>
         </header>
 

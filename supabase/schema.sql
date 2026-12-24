@@ -206,3 +206,46 @@ drop policy if exists "Public upload access for csmu-images" on storage.objects;
 create policy "Public upload access for csmu-images"
   on storage.objects for insert
   with check (bucket_id = 'csmu-images');
+
+-- =====================================================================
+-- 管理員後台伺服器端加密密碼驗證（前端 F12 與 anon 皆無法讀取密碼）
+-- =====================================================================
+create extension if not exists pgcrypto;
+
+create table if not exists public.admin_secrets (
+  site_id text primary key,
+  password_hash text not null,
+  updated_at timestamptz not null default now()
+);
+
+-- 嚴格禁止前台 anon / authenticated 直接讀取或修改密碼表
+alter table public.admin_secrets enable row level security;
+revoke all on table public.admin_secrets from anon, authenticated;
+
+-- 僅透過 SECURITY DEFINER RPC 函式在資料庫端驗證，只回傳 true / false
+create or replace function public.verify_admin_password(
+  p_site_id text,
+  p_password text
+)
+returns boolean
+language sql
+security definer
+set search_path = public, extensions
+as $$
+  select exists (
+    select 1
+    from public.admin_secrets
+    where site_id = p_site_id
+      and password_hash = crypt(p_password, password_hash)
+  );
+$$;
+
+grant execute on function public.verify_admin_password(text, text) to anon, authenticated;
+
+-- 設定密碼範例（請將 '請換成你的高強度密碼' 改成你要的密碼後執行；之後要改密碼再跑一次即可）：
+-- insert into public.admin_secrets (site_id, password_hash)
+-- values
+--   ('daqing', crypt('請換成大慶大使密碼', gen_salt('bf'))),
+--   ('hq', crypt('請換成創辦人總後台密碼', gen_salt('bf')))
+-- on conflict (site_id) do update
+--   set password_hash = excluded.password_hash, updated_at = now();

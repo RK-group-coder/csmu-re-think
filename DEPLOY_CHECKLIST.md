@@ -45,7 +45,18 @@
 
 ---
 
-## 4. 選配：開通 ESG AI 圖片辨識（OpenAI `gpt-4o-mini`）
+## 4. 設定管理員後台伺服器端密碼（Supabase `admin_secrets`）
+- 密碼以 bcrypt 雜湊存在 Supabase `admin_secrets` 表，前端程式碼完全不含密碼（按 F12 找不到）。
+- 步驟：到 Supabase SQL Editor 執行 `schema.sql` 最下方的密碼設定 SQL，為 `daqing`（大慶大使後台）與 `hq`（全台總後台）各設定一組密碼。
+
+---
+
+## 5. 清空 22 筆假測試商品與測試帳號（正式對外開放前）
+- 在正式宣傳給同學前，清空 `products`、`users`、`chats`、`wanted_posts`、`reports`、`email_logs` 中的示範測試資料。
+
+---
+
+## 6. 選配：開通 ESG AI 圖片辨識（OpenAI `gpt-4o-mini`）
 - 步驟：
   1. 到 Vercel → **Settings → Environment Variables** 新增 `OPENAI_API_KEY`（Type: Secret）。
   2. 未設定前會自動使用內建本地估算備援，不影響後台 ESG 減廢報告功能。
