@@ -619,6 +619,20 @@ export function App() {
     [users, currentUserId]
   );
 
+  const isCurrentUserSuspended = currentUser?.accountStatus === '已停權';
+
+  const ensureNotSuspended = (actionLabel: string): boolean => {
+    if (currentUser?.accountStatus === '已停權') {
+      showToast(
+        `⛔ 您的帳號目前已遭停權，無法${actionLabel}。${
+          currentUser.warningNote ? `（事由：${currentUser.warningNote}）` : ''
+        }`
+      );
+      return false;
+    }
+    return true;
+  };
+
   // Auto-advance announcement carousel every 7s
   useEffect(() => {
     if (announcements.length <= 1) return;
@@ -857,6 +871,7 @@ export function App() {
     editingId?: string
   ) => {
     if (!currentUser) return;
+    if (!ensureNotSuspended(editingId ? '編輯商品' : '刊登商品')) return;
 
     if (editingId) {
       setProducts((prev) =>
@@ -933,6 +948,7 @@ export function App() {
       setShowGoogleAuthModal(true);
       return;
     }
+    if (!ensureNotSuspended('發起私訊')) return;
 
     const partnerId = product.sellerId;
     const autoInquiryText = `您好！我對您刊登的《${product.title}》（${formatPrice(product.price)}）有興趣，請問目前商品還在嗎？`;
@@ -992,6 +1008,7 @@ export function App() {
     imageUrl?: string
   ) => {
     if (!currentUser) return;
+    if (!ensureNotSuspended('傳送私訊')) return;
     const risk = detectExternalLinkOrRisk(text);
 
     setChats((prev) =>
@@ -1028,6 +1045,7 @@ export function App() {
     images: string[] = []
   ) => {
     if (!currentUser) return;
+    if (!ensureNotSuspended('送出評價')) return;
     setUsers((prev) =>
       prev.map((u) => {
         if (u.id !== targetUserId) return u;
@@ -1296,6 +1314,21 @@ export function App() {
                     : u
                 )
               );
+              let autoUnlistedCount = 0;
+              if (status === '已停權') {
+                autoUnlistedCount = products.filter(
+                  (p) => p.sellerId === userId && p.status === '上架中'
+                ).length;
+                if (autoUnlistedCount > 0) {
+                  setProducts((prev) =>
+                    prev.map((p) =>
+                      p.sellerId === userId && p.status === '上架中'
+                        ? { ...p, status: '已下架' }
+                        : p
+                    )
+                  );
+                }
+              }
               if (reportId) {
                 setReports((prev) =>
                   prev.map((r) =>
@@ -1311,7 +1344,7 @@ export function App() {
                   : '【大慶拾物所】帳號違規警告通知';
                 const bodyText = `您好 ${targetUser.nickname}：\n\n您的帳號狀態已被管理員調整為「${status}」。\n事由說明：${warningNote || '違反平台使用規範或交易守時規定'}\n\n${
                   isSuspended
-                    ? '停權期間將無法刊登商品或使用私訊功能，如有申訴需求請聯繫拾物者平台管理團隊。'
+                    ? '停權期間將無法刊登商品、發布求購或使用私訊功能，您目前上架中的商品亦已自動下架。如有申訴需求請聯繫拾物者平台管理團隊。'
                     : '請留意平台交易規範與面交守時約定，累犯將可能面臨停權處分。'
                 }\n\n大慶拾物所（拾物者）`;
 
@@ -1332,8 +1365,12 @@ export function App() {
                   subject,
                   bodyText,
                 });
+                const unlistNote =
+                  autoUnlistedCount > 0
+                    ? `（並自動下架其 ${autoUnlistedCount} 件上架中商品）`
+                    : '';
                 showToast(
-                  `✓ 已將該帳號更新為「${status}」，並寄送通知信至 ${targetUser.email}！`
+                  `✓ 已將該帳號更新為「${status}」${unlistNote}，並寄送通知信至 ${targetUser.email}！`
                 );
               } else {
                 showToast(`✓ 已將該帳號狀態更新為「${status}」`);
@@ -1391,6 +1428,21 @@ export function App() {
           </div>
         </div>
       </div>
+
+      {/* Suspended Account Notice Banner */}
+      {isCurrentUserSuspended && (
+        <div className="bg-red-800 text-white text-xs py-2 px-3 sm:px-4 border-b border-red-900">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-bold">
+              <span>⛔ 您的帳號目前已遭停權</span>
+              <span className="font-normal text-red-100">
+                停權期間無法刊登商品、發布求購或使用私訊功能。
+                {currentUser?.warningNote ? `（事由：${currentUser.warningNote}）` : ''}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Sticky Header */}
       <header className="sticky top-0 z-30 bg-paper-card/95 backdrop-blur-sm border-b border-paper-border shadow-subtle">
@@ -1462,6 +1514,7 @@ export function App() {
                   setShowGoogleAuthModal(true);
                   return;
                 }
+                if (!ensureNotSuspended('刊登商品')) return;
                 setEditingProduct(null);
                 setShowListingModal(true);
               }}
@@ -1965,6 +2018,7 @@ export function App() {
             currentUser={currentUser}
             onAddWantedPost={(postData) => {
               if (!currentUser) return;
+              if (!ensureNotSuspended('發布求購需求')) return;
               const nextPost: WantedPost = {
                 ...postData,
                 id: `w-${Date.now()}`,
@@ -1983,6 +2037,7 @@ export function App() {
                 setShowGoogleAuthModal(true);
                 return;
               }
+              if (!ensureNotSuspended('回應求購需求')) return;
               setWantedPosts((prev) =>
                 prev.map((w) =>
                   w.id === post.id
@@ -2090,10 +2145,12 @@ export function App() {
             onToggleLike={handleToggleLike}
             onChangeProductStatus={handleChangeProductStatus}
             onEditProduct={(prod) => {
+              if (!ensureNotSuspended('編輯商品')) return;
               setEditingProduct(prod);
               setShowListingModal(true);
             }}
             onOpenNewListing={() => {
+              if (!ensureNotSuspended('刊登商品')) return;
               setEditingProduct(null);
               setShowListingModal(true);
             }}
@@ -2237,6 +2294,7 @@ export function App() {
               setShowGoogleAuthModal(true);
               return;
             }
+            if (!ensureNotSuspended('刊登商品')) return;
             setEditingProduct(null);
             setShowListingModal(true);
           }}
@@ -2788,9 +2846,30 @@ export function App() {
                 matchedProductIds: [],
               };
               setSubscriptions((prev) => [nextSub, ...prev]);
+
+              const welcomeSubject = '【拾物者】感謝您訂閱拾物者電子報！';
+              const welcomeBody = `您好：\n\n感謝您訂閱「拾物者」品牌電子報！\n\n我們將於每月精選 1～2 次，與您分享校園二手循環減廢月報、拾物者淨灘／公園清理活動，以及最新環保講座報名資訊。\n\n若日後想取消訂閱，直接回覆此信件告知我們即可。\n\n— 拾物者團隊\nhttps://daqing.pickertw.com`;
+              const welcomeLog: EmailNotificationLog = {
+                id: `mail-news-${Date.now()}`,
+                toEmail: email,
+                subject: welcomeSubject,
+                keyword: '電子報訂閱確認',
+                productId: '',
+                productTitle: '拾物者品牌電子報',
+                productPrice: 0,
+                sentAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+                read: false,
+              };
+              setEmailLogs((prev) => [welcomeLog, ...prev]);
+              void dispatchNotificationEmail({
+                to: email,
+                subject: welcomeSubject,
+                bodyText: welcomeBody,
+              });
+
               setShowNewsletterModal(false);
               setNewsletterEmail('');
-              showToast(`✓ 已成功訂閱拾物者電子報（${email}）！`);
+              showToast(`✓ 已成功訂閱拾物者電子報，歡迎確認信已寄至 ${email}！`);
             }}
             className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl"
           >
