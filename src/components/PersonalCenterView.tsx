@@ -2,37 +2,29 @@ import React, { useState, useEffect } from 'react';
 import {
   Package,
   Heart,
-  Bell,
-  Mail,
   Settings,
   ShieldCheck,
   Edit3,
   Plus,
   ExternalLink,
-  Trash2,
   CheckCircle2,
   Star,
   UserCheck,
   AlertCircle,
 } from 'lucide-react';
 import {
-  EmailNotificationLog,
-  KeywordSubscription,
   ListingStatus,
   Product,
   UserProfile,
 } from '../types';
 import { formatPrice, formatDeptGrade } from '../utils/helpers';
-import { CATEGORY_CONFIGS } from '../data/csmuData';
 import { ProductCard } from './ProductCard';
 
 interface PersonalCenterViewProps {
   currentUser: UserProfile;
   allProducts: Product[];
   allUsers: UserProfile[];
-  subscriptions: KeywordSubscription[];
-  emailLogs: EmailNotificationLog[];
-  initialTab?: 'listings' | 'favorites' | 'subscriptions' | 'settings';
+  initialTab?: 'listings' | 'favorites' | 'settings';
   onSelectProduct: (product: Product) => void;
   onToggleLike: (productId: string, e: React.MouseEvent) => void;
   onChangeProductStatus: (
@@ -43,8 +35,6 @@ interface PersonalCenterViewProps {
   onEditProduct: (product: Product) => void;
   onOpenNewListing: () => void;
   onOpenPublicProfile: (userId: string) => void;
-  onAddSubscription: (keyword: string, categoryFilter: string) => void;
-  onRemoveSubscription: (subId: string) => void;
   onUpdateProfile: (nickname: string, department: string, bio?: string) => void;
   onToggleGoogleVerify: () => void;
 }
@@ -53,8 +43,6 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
   currentUser,
   allProducts,
   allUsers,
-  subscriptions,
-  emailLogs,
   initialTab = 'listings',
   onSelectProduct,
   onToggleLike,
@@ -62,13 +50,11 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
   onEditProduct,
   onOpenNewListing,
   onOpenPublicProfile,
-  onAddSubscription,
-  onRemoveSubscription,
   onUpdateProfile,
   onToggleGoogleVerify,
 }) => {
   const [activeTab, setActiveTab] = useState<
-    'listings' | 'favorites' | 'subscriptions' | 'settings'
+    'listings' | 'favorites' | 'settings'
   >(initialTab);
 
   useEffect(() => {
@@ -76,8 +62,6 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
   }, [initialTab]);
 
   const [statusFilter, setStatusFilter] = useState<'全部' | ListingStatus>('全部');
-  const [newKeyword, setNewKeyword] = useState('');
-  const [newCatFilter, setNewCatFilter] = useState('教科書 / 課業學習');
 
   const [nicknameInput, setNicknameInput] = useState(currentUser.nickname);
   const [deptInput, setDeptInput] = useState(formatDeptGrade(currentUser.department));
@@ -91,13 +75,6 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
       : myProducts.filter((p) => p.status === statusFilter);
 
   const likedProducts = allProducts.filter((p) => p.likedByMe);
-
-  const handleAddSub = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newKeyword.trim()) return;
-    onAddSubscription(newKeyword.trim(), newCatFilter);
-    setNewKeyword('');
-  };
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -189,19 +166,6 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
         >
           <Heart className="w-4 h-4" />
           <span>追蹤收藏 ({likedProducts.length})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('subscriptions')}
-          className={`px-3.5 sm:px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 sm:gap-2 shrink-0 transition-colors ${
-            activeTab === 'subscriptions'
-              ? 'bg-csmu text-white'
-              : 'bg-paper-card border border-paper-border text-ink-muted hover:text-ink'
-          }`}
-        >
-          <Bell className="w-4 h-4" />
-          <span>關鍵字訂閱 ({subscriptions.length})</span>
         </button>
 
         <button
@@ -361,128 +325,7 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
         </div>
       )}
 
-      {/* Tab 3: Keyword Subscriptions & Email Logs (第六大點之2：關鍵字訂閱) */}
-      {activeTab === 'subscriptions' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Left: Manage Keyword Subscriptions (6 cols) */}
-          <div className="lg:col-span-6 p-5 rounded-xl bg-paper-card border border-paper-border space-y-4">
-            <div>
-              <h3 className="text-base font-bold text-ink flex items-center gap-2">
-                <Bell className="w-4 h-4 text-csmu" />
-                <span>關鍵字到貨訂閱（自動寄信至註冊信箱）</span>
-              </h3>
-              <p className="text-xs text-ink-muted mt-1">
-                設定熱門科目名稱或物品關鍵字（如：解剖學、聽診器、小冰箱），只要有學長姐上架吻合商品，系統將自動發送通知信至您的{" "}
-                <strong className="font-mono text-ink">{currentUser.email}</strong>！
-              </p>
-            </div>
-
-            <form onSubmit={handleAddSub} className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="text"
-                value={newKeyword}
-                onChange={(e) => setNewKeyword(e.target.value)}
-                placeholder="輸入科目或商品關鍵字（如：病理學、實驗衣）"
-                className="flex-1 px-3 py-2 rounded-lg border border-paper-border bg-paper text-xs"
-              />
-              <select
-                value={newCatFilter}
-                onChange={(e) => setNewCatFilter(e.target.value)}
-                className="px-3 py-2 rounded-lg border border-paper-border bg-paper text-xs"
-              >
-                <option value="全部類別">全部類別</option>
-                {CATEGORY_CONFIGS.map((c) => (
-                  <option key={c.id} value={c.name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-lg bg-csmu text-white text-xs font-bold shrink-0 hover:bg-csmu-dark"
-              >
-                + 新增訂閱
-              </button>
-            </form>
-
-            <div className="space-y-2.5 pt-2">
-              {subscriptions.map((sub) => (
-                <div
-                  key={sub.id}
-                  className="p-3.5 rounded-lg bg-paper border border-paper-border flex items-center justify-between gap-3"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded bg-csmu-light text-csmu text-xs font-bold">
-                        關鍵字：{sub.keyword}
-                      </span>
-                      <span className="text-xs text-ink-muted">{sub.categoryFilter}</span>
-                    </div>
-                    <p className="text-[11px] text-ink-faint font-mono mt-1">
-                      通知信箱：{sub.email}｜已媒合 {sub.matchedProductIds.length} 件商品
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveSubscription(sub.id)}
-                    className="p-1.5 rounded text-ink-muted hover:text-terracotta hover:bg-terracotta-light/40"
-                    title="取消訂閱"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Right: Simulated Email Notification Inbox (6 cols) */}
-          <div className="lg:col-span-6 p-5 rounded-xl bg-paper-card border border-paper-border space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-ink flex items-center gap-2">
-                <Mail className="w-4 h-4 text-terracotta" />
-                <span>註冊信箱自動通知紀錄 ({emailLogs.length})</span>
-              </h3>
-              <span className="text-xs font-mono text-ink-muted">{currentUser.email}</span>
-            </div>
-
-            <div className="space-y-3">
-              {emailLogs.map((log) => {
-                const matchedProd = allProducts.find((p) => p.id === log.productId);
-                return (
-                  <div
-                    key={log.id}
-                    className="p-3.5 rounded-lg bg-paper border border-paper-border space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between text-[11px] font-mono text-ink-faint">
-                      <span>寄件者：no-reply@rethink.csmu.edu.tw</span>
-                      <span>{log.sentAt}</span>
-                    </div>
-                    <p className="text-xs font-bold text-ink">{log.subject}</p>
-                    <p className="text-xs text-ink-muted">
-                      系統偵測到新上架商品《{log.productTitle}》，預售價{' '}
-                      <strong className="font-mono text-terracotta-dark">
-                        {formatPrice(log.productPrice)}
-                      </strong>
-                      ，符合您訂閱的關鍵字「{log.keyword}」。
-                    </p>
-                    {matchedProd && (
-                      <button
-                        type="button"
-                        onClick={() => onSelectProduct(matchedProd)}
-                        className="text-xs font-bold text-csmu hover:underline pt-1 inline-block"
-                      >
-                        點擊直接檢視該商品 →
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Tab 4: Settings & Google Auth Permissions */}
+      {/* Tab 3: Settings & Google Auth Permissions */}
       {activeTab === 'settings' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left: Profile Edit */}

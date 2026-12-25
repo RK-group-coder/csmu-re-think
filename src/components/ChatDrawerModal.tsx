@@ -142,7 +142,7 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
             )}
             <MessageSquare className="w-4 h-4 text-csmu shrink-0 hidden sm:block" />
             <h2 className="text-sm sm:text-base font-bold text-ink truncate">
-              站內私訊訊息匣
+              站內訊專區
             </h2>
           </div>
           <button

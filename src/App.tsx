@@ -531,7 +531,7 @@ export function App() {
   // Navigation & View States
   const [activeView, setActiveView] = useState<MainView>('home');
   const [personalTab, setPersonalTab] = useState<
-    'listings' | 'favorites' | 'subscriptions' | 'settings'
+    'listings' | 'favorites' | 'settings'
   >('listings');
   const [showAvatarMenu, setShowAvatarMenu] = useState(false);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
@@ -890,44 +890,7 @@ export function App() {
         qaList: [],
       };
       setProducts((prev) => [newProduct, ...prev]);
-
-      // Check Keyword Subscriptions (第六大點之2：關鍵字訂閱自動寄信通知)
-      const matchedSubs = subscriptions.filter((sub) => {
-        const kw = sub.keyword.toLowerCase();
-        return (
-          newProduct.title.toLowerCase().includes(kw) ||
-          (newProduct.courseName &&
-            newProduct.courseName.toLowerCase().includes(kw)) ||
-          newProduct.subCategory.toLowerCase().includes(kw)
-        );
-      });
-
-      if (matchedSubs.length > 0) {
-        const newLogs: EmailNotificationLog[] = matchedSubs.map((sub) => ({
-          id: `mail-${Date.now()}-${sub.id}`,
-          toEmail: sub.email,
-          subject: `【大慶拾物所】您訂閱的關鍵字「${sub.keyword}」有新商品上架！`,
-          keyword: sub.keyword,
-          productId: newProduct.id,
-          productTitle: newProduct.title,
-          productPrice: newProduct.price,
-          sentAt: '2026-11-10 剛剛',
-          read: false,
-        }));
-        setEmailLogs((prev) => [...newLogs, ...prev]);
-        setSubscriptions((prev) =>
-          prev.map((s) =>
-            matchedSubs.some((m) => m.id === s.id)
-              ? { ...s, matchedProductIds: [newProduct.id, ...s.matchedProductIds] }
-              : s
-          )
-        );
-        showToast(
-          `✓ 商品已上架！系統已自動觸發「關鍵字訂閱通知」並寄信至 ${matchedSubs[0].email}`
-        );
-      } else {
-        showToast('✓ 商品已成功上架！');
-      }
+      showToast('✓ 商品已成功上架！');
     }
 
     setShowListingModal(false);
@@ -1219,27 +1182,6 @@ export function App() {
                   ))}
                 </select>
               )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  sessionStorage.removeItem(`admin_unlocked_${adminGateKey}`);
-                  setAdminUnlockedTick((n) => n + 1);
-                }}
-                className="px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold transition-colors"
-              >
-                鎖定後台
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateTo('/')}
-                className="px-4 py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-sm"
-              >
-                <span>返回前台二手交換平台</span>
-                <span>→</span>
-              </button>
             </div>
           </div>
         </header>
@@ -1656,24 +1598,6 @@ export function App() {
                   </span>
                   <span className="font-mono text-xs text-ink-muted">
                     {products.filter((p) => p.likedByMe).length}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPersonalTab('subscriptions');
-                    setActiveView('personal');
-                    setShowAvatarMenu(false);
-                  }}
-                  className="w-full px-3.5 py-2.5 rounded-lg text-left hover:bg-paper-muted flex items-center justify-between font-medium text-ink transition-colors"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Bell className="w-4 h-4 text-csmu" />
-                    <span>關鍵字訂閱</span>
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-csmu-light text-csmu font-mono text-[11px] font-semibold">
-                    {emailLogs.length} 封信
                   </span>
                 </button>
 
@@ -2138,8 +2062,6 @@ export function App() {
             currentUser={currentUser}
             allProducts={products}
             allUsers={users}
-            subscriptions={subscriptions}
-            emailLogs={emailLogs}
             initialTab={personalTab}
             onSelectProduct={setSelectedProduct}
             onToggleLike={handleToggleLike}
@@ -2155,24 +2077,6 @@ export function App() {
               setShowListingModal(true);
             }}
             onOpenPublicProfile={(uid) => setInspectedUserId(uid)}
-            onAddSubscription={(keyword, categoryFilter) => {
-              const newSub: KeywordSubscription = {
-                id: `sub-${Date.now()}`,
-                keyword,
-                categoryFilter,
-                email: currentUser.email,
-                createdAt: '2026-11-10',
-                matchedProductIds: [],
-              };
-              setSubscriptions((prev) => [newSub, ...prev]);
-              showToast(
-                `已新增關鍵字「${keyword}」訂閱！有賣家上架將自動寄信至 ${currentUser.email}`
-              );
-            }}
-            onRemoveSubscription={(subId) => {
-              setSubscriptions((prev) => prev.filter((s) => s.id !== subId));
-              showToast('已移除關鍵字訂閱');
-            }}
             onUpdateProfile={(nickname, department, bio) => {
               setUsers((prev) =>
                 prev.map((u) =>
@@ -2253,7 +2157,7 @@ export function App() {
           </div>
 
           <div className="space-y-2">
-            <h4 className="font-bold text-ink">品牌電子報</h4>
+            <h4 className="font-bold text-ink">拾物者電子報</h4>
             <div className="flex flex-col items-start gap-2">
               <button
                 type="button"
@@ -2547,7 +2451,7 @@ export function App() {
 
             <div className="p-6 overflow-y-auto space-y-5 text-xs sm:text-sm text-ink-muted leading-relaxed">
               <section className="space-y-2">
-                <h4 className="font-serif text-sm sm:text-base font-bold text-ink border-l-4 border-csmu pl-2.5">
+                <h4 className="font-serif text-sm sm:text-base font-bold text-ink">
                   一、我們為什麼建立「拾物所」，並以學校生活圈為單位推廣？
                 </h4>
                 <p>
@@ -2560,7 +2464,7 @@ export function App() {
               </section>
 
               <section className="space-y-1.5">
-                <h4 className="font-serif text-sm sm:text-base font-bold text-ink border-l-4 border-csmu pl-2.5">
+                <h4 className="font-serif text-sm sm:text-base font-bold text-ink">
                   二、在地當面交換，省下看不見的包材與物流浪費
                 </h4>
                 <p>
@@ -2569,7 +2473,7 @@ export function App() {
               </section>
 
               <section className="space-y-2">
-                <h4 className="font-serif text-sm sm:text-base font-bold text-ink border-l-4 border-csmu pl-2.5">
+                <h4 className="font-serif text-sm sm:text-base font-bold text-ink">
                   三、我們如何估算減廢與減碳成效
                 </h4>
                 <p>
@@ -2598,23 +2502,13 @@ export function App() {
               </section>
 
               <section className="space-y-1.5">
-                <h4 className="font-serif text-sm sm:text-base font-bold text-ink border-l-4 border-terracotta pl-2.5">
+                <h4 className="font-serif text-sm sm:text-base font-bold text-ink">
                   四、從拾物所出發，走進更廣的永續行動
                 </h4>
                 <p>
                   「拾物所」只是第一步，將來我們會陸續推動社區公園清理、淨街行動與環境議題講座——從「拾起一件好物」到「拾起對環境的在乎」，邀請你一起把環保變成日常裡最自然的小事。
                 </p>
               </section>
-            </div>
-
-            <div className="px-6 py-3 border-t border-paper-border bg-paper flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowMissionModal(false)}
-                className="px-5 py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs font-bold transition-colors"
-              >
-                開始逛逛二手好物
-              </button>
             </div>
           </div>
         </div>
