@@ -60,12 +60,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               </div>
               <p className="text-xs text-ink-muted">{formatDeptGrade(user.department)}</p>
 
-              {user.bio && (
-                <p className="text-xs text-ink leading-relaxed pt-1 whitespace-pre-wrap">
-                  {user.bio}
-                </p>
-              )}
-
               {user.accountStatus !== '正常' && (
                 <div className="flex flex-wrap items-center gap-1.5 pt-1">
                   <span className="px-2.5 py-0.5 rounded bg-red-100 text-red-900 border border-red-300 text-xs font-bold flex items-center gap-1">
@@ -98,6 +92,20 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             </div>
           </div>
 
+          {/* Framed Self-Introduction Box */}
+          <div className="p-3.5 rounded-lg bg-paper border border-paper-border space-y-1">
+            <span className="block text-[11px] font-bold text-ink-muted">自我介紹</span>
+            {user.bio && user.bio.trim() ? (
+              <p className="text-xs text-ink leading-relaxed whitespace-pre-wrap">
+                {user.bio}
+              </p>
+            ) : (
+              <p className="text-xs text-csmu font-medium">
+                此用戶尚未填入自我介紹
+              </p>
+            )}
+          </div>
+
           {user.warningNote && (
             <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-terracotta shrink-0" />
@@ -106,10 +114,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           )}
 
           <div className="flex flex-wrap items-center gap-4 text-xs text-ink-muted pt-1">
-            <span className="flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5 text-csmu" />
-              常約面交：{user.preferredLocations.join('、')}
-            </span>
             <span className="flex items-center gap-1 font-mono">
               <Calendar className="w-3.5 h-3.5 text-ink-faint" />
               加入日期：{user.joinedAt}

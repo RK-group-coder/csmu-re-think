@@ -374,7 +374,7 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
               <div className="flex items-center gap-2">
                 <label className="px-3 py-1.5 rounded-lg bg-csmu text-white text-xs font-semibold cursor-pointer hover:bg-csmu-dark flex items-center gap-1.5">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>從手機/電腦上傳圖片</span>
+                  <span>上傳圖片</span>
                   <input
                     type="file"
                     accept="image/*"

@@ -152,9 +152,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               title="點擊查看賣家個人檔案與歷史評價"
             >
               <span className="truncate max-w-[56px] sm:max-w-[80px]">{seller.name}</span>
-              {seller.isGoogleVerified && (
-                <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-csmu shrink-0" />
-              )}
               <span className="font-mono text-[10px] sm:text-[11px] text-amber-700 font-semibold">
                 {seller.ratingCount > 0 ? `${seller.ratingAvg.toFixed(1)}★` : '未評'}
               </span>

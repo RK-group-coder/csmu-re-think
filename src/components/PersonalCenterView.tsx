@@ -118,7 +118,7 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-bold text-ink">{currentUser.nickname}</h2>
             <span className="text-xs font-mono text-ink-muted">
-              ({currentUser.email}｜學號 {currentUser.studentIdMasked})
+              ({currentUser.email}｜{currentUser.studentIdMasked})
             </span>
           </div>
           <p className="text-xs text-ink-muted">{formatDeptGrade(currentUser.department)}</p>

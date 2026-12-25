@@ -126,3 +126,4 @@ export const AdminPasswordGate: React.FC<AdminPasswordGateProps> = ({
     </div>
   );
 };
+

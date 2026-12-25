@@ -1638,6 +1638,22 @@ export function App() {
                     <span>設定 ＆ 驗證狀態</span>
                   </span>
                 </button>
+
+                <div className="my-2 border-t border-paper-border" />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAvatarMenu(false);
+                    setShowMissionModal(true);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-lg text-left hover:bg-paper-muted flex items-center justify-between font-medium text-ink transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <BookOpen className="w-4 h-4 text-csmu" />
+                    <span>關於拾物所</span>
+                  </span>
+                </button>
               </nav>
             </div>
 
@@ -2450,12 +2466,12 @@ export function App() {
               <div className="flex items-center gap-3">
                 <img
                   src="/logo.png"
-                  alt="拾物者 Logo"
+                  alt="拾物所 Logo"
                   className="w-8 h-8 rounded-full object-cover shrink-0"
                 />
                 <div>
                   <h3 className="font-serif text-base sm:text-lg font-bold text-ink">
-                    關於「拾物者」與校園減廢成效計算
+                    關於「拾物所」與校園減廢成效計算
                   </h3>
                   <p className="text-[11px] text-ink-muted">
                     讓二手好物在校園生活圈持續循環，把每一次選擇化為真實環境影響力
@@ -2472,13 +2488,16 @@ export function App() {
             </div>
 
             <div className="p-6 overflow-y-auto space-y-5 text-xs sm:text-sm text-ink-muted leading-relaxed">
-              <section className="space-y-1.5">
+              <section className="space-y-2">
                 <h4 className="font-serif text-sm sm:text-base font-bold text-ink border-l-4 border-csmu pl-2.5">
-                  一、我們為什麼建立「拾物所」？
+                  一、我們為什麼建立「拾物所」，並以學校生活圈為單位推廣？
                 </h4>
                 <p>
                   每逢學期結束、換宿與畢業季，大學生活圈總有大量仍完好的原文教科書、小冰箱、電風扇、檯燈與宿舍用品因為「帶不走、不好賣」而被直接丟棄。
-                  <strong className="text-ink">「拾物者」</strong>希望從最貼近日常的大學生活圈出發，用零門檻、無金流抽成的方式，讓閒置物品在同一個生活圈裡找到下一位珍惜它的主人。
+                  <strong className="text-ink">「拾物所」</strong>是非營利環保品牌，專注於媒合校園二手商品，讓閒置物品在同一個生活圈裡找到下一位珍惜它的主人。
+                </p>
+                <p>
+                  我們特別選擇<strong className="text-ink">以「學校生活圈」為單位</strong>獨立建站推廣，正是因為同校各科系所使用的<strong className="text-ink">專業教科書、指定教材、國考用書與實驗器材高度共通</strong>。相較於一般跨區綜合二手網，同校分站能大幅提高學長姐與學弟妹之間的精準媒合率，讓教材順利傳承、宿舍用品就近交接，真正做到高效率的校園循環。
                 </p>
               </section>
 
@@ -2493,28 +2512,28 @@ export function App() {
 
               <section className="space-y-2">
                 <h4 className="font-serif text-sm sm:text-base font-bold text-ink border-l-4 border-csmu pl-2.5">
-                  三、我們如何嚴謹計算減廢與減碳成效（拒絕漂綠）
+                  三、我們如何估算減廢與減碳成效
                 </h4>
                 <p>
-                  為確保永續數據具公信力、不誇大灌水，平台依據台灣環境部產品碳足跡資料庫、IPCC、Water Footprint Network 與 Ecoinvent 3.8 靜態係數，從三個面向保守核算每件成功循環的物品：
+                  每筆商品成交後，後台會彙整商品圖片與描述，先由影像分析系統依市售規格推估淨重、8 大材質比例與成色分級，並搭配管理員後台人工校正，最後以固定公式套用台灣環境部產品碳足跡資料庫、IPCC 與 Ecoinvent 3.8 靜態係數，從三個面向估算減廢減碳成效：
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs">
+                <div className="space-y-2.5 pt-1 text-xs">
                   <div className="p-3 rounded-lg bg-paper border border-paper-border space-y-1">
-                    <p className="font-bold text-csmu">1. 避免新品製造碳排</p>
+                    <p className="font-bold text-csmu">1. 原物料消耗與廢棄物減量（kg）</p>
                     <p className="text-[11px] text-ink-muted">
-                      依材質淨重（塑膠、棉織品、金屬、紙書、3C電路板等 8 大類）乘上製造係數，並依新舊成色折算替代率（A級100% / B級80% / C級55%）。
+                      依估算的物品淨重與 8 大材質佔比（塑膠、棉織品、化纖、鋼鐵、鋁、木紙、3C 電路板、玻璃陶瓷），統計延長物品使用壽命所減少的新品原物料投入，以及免於當次棄置進入焚化爐的廢棄物總重。
                     </p>
                   </div>
                   <div className="p-3 rounded-lg bg-paper border border-paper-border space-y-1">
-                    <p className="font-bold text-terracotta">2. 免除末端焚化碳排</p>
+                    <p className="font-bold text-terracotta">2. 製造與處置階段減碳估算（kg CO2e）</p>
                     <p className="text-[11px] text-ink-muted">
-                      物品免於當次丟棄進入焚化爐，實際省下的焚化處置碳排與廢棄物淨重以 100% 核實計入。
+                      以各材質淨重乘上對應之生命週期排放係數；其中「避免新品製造碳排」依成色替代率保守折算（A 級 100% / B 級 80% / C 級 55%），「免除末端焚化碳排」則按 100% 計入。
                     </p>
                   </div>
                   <div className="p-3 rounded-lg bg-paper border border-paper-border space-y-1">
-                    <p className="font-bold text-ink">3. 虛擬水與包材節省</p>
+                    <p className="font-bold text-ink">3. 校內面交包材與物流節省</p>
                     <p className="text-[11px] text-ink-muted">
-                      同步計算減少新品製造所省下的虛擬水資源（公升），以及校園面交省下的網購物流碳排與包材重量。
+                      依商品體積規模（小型包裹／大型紙箱），估算校園當面交接相較網購宅配所省下的一次性包材重量（0.12～0.48 kg）與跨區運輸碳排（0.45～1.35 kg CO2e）。
                     </p>
                   </div>
                 </div>
@@ -2525,7 +2544,7 @@ export function App() {
                   四、從拾物所出發，走進更廣的永續行動
                 </h4>
                 <p>
-                  「拾物所」是「拾物者」永續藍圖的第一步。除了校園二手循環平台，我們也將持續推動社區公園清理、淨街行動與環境議題講座——從「拾起一件好物」到「拾起對環境的在乎」，邀請你一起把環保變成日常裡最自然的小事。
+                  「拾物所」只是第一步，將來我們會陸續推動社區公園清理、淨街行動與環境議題講座——從「拾起一件好物」到「拾起對環境的在乎」，邀請你一起把環保變成日常裡最自然的小事。
                 </p>
               </section>
             </div>
@@ -2548,10 +2567,14 @@ export function App() {
         <div className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-[2px] flex items-center justify-center p-4">
           <div className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-paper-border pb-3">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-csmu" />
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="/logo.png"
+                  alt="拾物所 Logo"
+                  className="w-7 h-7 rounded-full object-cover border border-paper-border bg-white shrink-0"
+                />
                 <h3 className="text-base font-bold text-ink">
-                  Google 帳號驗證
+                  拾物所登入 Google 帳號驗證
                 </h3>
               </div>
               <button
@@ -2563,9 +2586,14 @@ export function App() {
               </button>
             </div>
 
-            <p className="text-xs text-ink-muted leading-relaxed">
-              請使用 Google 帳號登入，登入後可選擇「中山醫學生」或「校外人士」並設定個人暱稱，即可開始瀏覽、私訊或上架商品。
-            </p>
+            <div className="space-y-2.5">
+              <p className="text-xs text-ink-muted leading-relaxed">
+                感謝你使用<strong className="text-csmu-dark text-sm font-bold mx-0.5">拾物所</strong>，透過校園二手循環與面交，一起減少閒置廢棄物、網購包材與碳排放。我們每月也會彙整並記錄校園減廢減碳成效報表，讓每一筆循環都為地球永續盡一份心力。
+              </p>
+              <p className="text-xs font-bold text-ink">
+                請使用 Google 帳號登入開始使用。
+              </p>
+            </div>
 
             <button
               type="button"
@@ -2582,9 +2610,27 @@ export function App() {
                   showToast(`登入失敗：${error.message}`);
                 }
               }}
-              className="w-full py-2.5 px-4 rounded-lg bg-csmu text-white text-sm font-bold hover:bg-csmu-dark transition-colors flex items-center justify-center gap-2"
+              className="w-full py-2.5 px-4 rounded-lg bg-white hover:bg-[#F8F9FA] active:bg-[#F1F3F4] text-[#3C4043] border border-[#DADCE0] shadow-sm text-sm font-semibold transition-colors flex items-center justify-center gap-3"
             >
-              使用 Google 帳號登入
+              <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                />
+              </svg>
+              <span>使用 Google 帳號登入</span>
             </button>
           </div>
         </div>
