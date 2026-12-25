@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { EsgItemDetailModal } from './EsgItemDetailModal';
 import {
   Printer,
   ArrowLeft,
@@ -31,6 +32,7 @@ import {
   MATERIAL_FACTOR_LIST,
   MATERIAL_FACTORS,
   PARCEL_LOGISTICS_SAVINGS,
+  UNIT_PRODUCT_LCA_LIST,
 } from '../../constants/esgFactors';
 import {
   EsgAggregateSummary,
@@ -70,6 +72,11 @@ export const EsgReportView: React.FC<EsgReportViewProps> = ({
   rows,
   onBackToWorkbench,
 }) => {
+  const [inspectedRow, setInspectedRow] = useState<{
+    item: EsgItemInput;
+    record: EsgCalculatedRecord;
+  } | null>(null);
+
   const mfgPct =
     summary.totalSavedCo2eKg > 0
       ? Math.round(
@@ -317,6 +324,9 @@ export const EsgReportView: React.FC<EsgReportViewProps> = ({
                       kg CO2e
                     </span>
                   </div>
+                  <p className="text-[11px] font-mono text-emerald-100/90">
+                    保守估算區間：{summary.co2eRangeLowKg.toFixed(1)} ～ {summary.co2eRangeHighKg.toFixed(1)} kg CO2e
+                  </p>
 
                   {/* 3-part breakdown bar */}
                   <div className="pt-2 space-y-1.5">
@@ -636,8 +646,8 @@ export const EsgReportView: React.FC<EsgReportViewProps> = ({
                   <h3 className="text-xs sm:text-sm font-bold text-ink">
                     重點循環物品明細表（依單件減碳貢獻度排序，前 {topImpactRows.length} 筆）
                   </h3>
-                  <span className="text-[11px] text-ink-faint">
-                    含材質組成、成色分級與個別減碳明細
+                  <span className="text-[11px] text-csmu font-semibold">
+                    點擊任一物品可展開整頁單項減廢分析 →
                   </span>
                 </div>
 
@@ -661,7 +671,12 @@ export const EsgReportView: React.FC<EsgReportViewProps> = ({
                     </thead>
                     <tbody className="divide-y divide-paper-border/70">
                       {topImpactRows.map(({ item, record }) => (
-                        <tr key={item.id} className="hover:bg-paper/40">
+                        <tr
+                          key={item.id}
+                          onClick={() => setInspectedRow({ item, record })}
+                          title="點擊查看此物品的整頁減廢分析報告"
+                          className="cursor-pointer hover:bg-csmu-light/35 transition-colors"
+                        >
                           <td className="py-2 px-3">
                             <div className="flex items-center gap-2.5">
                               {item.imageUrl ? (
@@ -859,6 +874,39 @@ export const EsgReportView: React.FC<EsgReportViewProps> = ({
             </table>
           </div>
 
+          {/* Hybrid LCA Unit-Based 3C Reference Table */}
+          <div className="space-y-1.5 pt-2">
+            <p className="text-[11px] font-bold text-ink">
+              混合式 LCA（Hybrid LCA）高精密 3C 與壓縮機家電產品級基準表（解決輕量晶片產品純重量低估誤差）：
+            </p>
+            <div className="overflow-x-auto border border-paper-border rounded-lg">
+              <table className="w-full text-left border-collapse text-[11px]">
+                <thead>
+                  <tr className="bg-paper border-b border-paper-border text-[10px] text-ink-muted">
+                    <th className="py-1.5 px-2.5 font-bold">品項分類</th>
+                    <th className="py-1.5 px-2 font-bold text-right">新品製造基準 (kg CO2e/件)</th>
+                    <th className="py-1.5 px-2 font-bold text-right">製造水足跡 (L/件)</th>
+                    <th className="py-1.5 px-2.5 font-bold">引用文獻 / 公開報告</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-paper-border/60">
+                  {UNIT_PRODUCT_LCA_LIST.map((u) => (
+                    <tr key={u.code}>
+                      <td className="py-1.5 px-2.5 font-semibold text-ink">{u.label}</td>
+                      <td className="py-1.5 px-2 font-mono text-right text-ink">
+                        {u.manufacturingCo2eKg.toFixed(1)}
+                      </td>
+                      <td className="py-1.5 px-2 font-mono text-right text-ink">
+                        {u.waterFootprintLiters.toLocaleString()}
+                      </td>
+                      <td className="py-1.5 px-2.5 text-ink-muted">{u.source}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <footer className="pt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-ink-faint border-t border-paper-border">
             <span>
               本報告由 {meta.issuerName} 依據靜態 LCA 排放係數與系統交易資料彙編產出，可供合作單位納入年度 ESG／USR 永續報告書佐證引用。
@@ -869,6 +917,14 @@ export const EsgReportView: React.FC<EsgReportViewProps> = ({
           </footer>
         </section>
       </article>
+
+      {inspectedRow && (
+        <EsgItemDetailModal
+          item={inspectedRow.item}
+          record={inspectedRow.record}
+          onClose={() => setInspectedRow(null)}
+        />
+      )}
     </div>
   );
 };

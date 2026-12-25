@@ -1,5 +1,6 @@
 import {
   CONDITION_REPLACEMENT_RATES,
+  CONFIDENCE_UNCERTAINTY_RATES,
   ConditionGrade,
   EQUIVALENCY_BENCHMARKS,
   MATERIAL_CODES,
@@ -9,6 +10,8 @@ import {
   ParcelSizeType,
   StandardEsgCategory,
   ConfidenceLevel,
+  UNIT_PRODUCT_LCA_BENCHMARKS,
+  UnitProductLcaCode,
 } from '../constants/esgFactors';
 
 export interface MaterialBreakdownItem {
@@ -25,6 +28,8 @@ export interface EsgAiEstimateRaw {
   confidence_level: ConfidenceLevel;
   material_breakdown: MaterialBreakdownItem[];
   reasoning_summary: string;
+  visual_clues?: string;
+  matched_product_lca_code?: UnitProductLcaCode | 'none';
 }
 
 export interface EsgMaterialComputed {
@@ -38,6 +43,9 @@ export interface EsgMaterialComputed {
 }
 
 export interface EsgMetricsResult {
+  methodologyMode: 'unit_product_lca' | 'material_mass_lca';
+  unitBenchmarkLabel?: string;
+  unitBenchmarkSource?: string;
   normalizedBreakdown: MaterialBreakdownItem[];
   materialDetails: EsgMaterialComputed[];
   replacementRate: number;
@@ -45,6 +53,9 @@ export interface EsgMetricsResult {
   disposalSavedCo2eKg: number;
   logisticsSavedCo2eKg: number;
   totalSavedCo2eKg: number;
+  uncertaintyMargin: number;
+  co2eRangeLowKg: number;
+  co2eRangeHighKg: number;
   savedWaterLiters: number;
   savedPackagingWasteKg: number;
 }
@@ -55,6 +66,7 @@ export interface EsgItemInput {
   title: string;
   description: string;
   imageUrl?: string;
+  extraImageUrls?: string[];
   site: string;
   transactionDate: string; // YYYY-MM-DD
   originalCondition?: string;
@@ -77,6 +89,8 @@ export interface EsgAggregateSummary {
   disposalSavedCo2eKg: number;
   logisticsSavedCo2eKg: number;
   totalSavedCo2eKg: number;
+  co2eRangeLowKg: number;
+  co2eRangeHighKg: number;
   savedWaterLiters: number;
   savedPackagingWasteKg: number;
   equivalentTrees: number;
@@ -156,9 +170,15 @@ export function calculateEsgMetrics(estimate: EsgAiEstimateRaw): EsgMetricsResul
     PARCEL_LOGISTICS_SAVINGS[estimate.parcel_size_type] ??
     PARCEL_LOGISTICS_SAVINGS.small;
 
-  let manufacturingSavedCo2eKg = 0;
+  const matchedCode = estimate.matched_product_lca_code;
+  const unitBenchmark =
+    matchedCode && matchedCode !== 'none' && matchedCode in UNIT_PRODUCT_LCA_BENCHMARKS
+      ? UNIT_PRODUCT_LCA_BENCHMARKS[matchedCode]
+      : undefined;
+
+  let massManufacturingCo2eKg = 0;
   let disposalSavedCo2eKg = 0;
-  let savedWaterLiters = 0;
+  let massWaterLiters = 0;
 
   const materialDetails: EsgMaterialComputed[] = normalizedBreakdown.map(
     (entry) => {
@@ -168,9 +188,9 @@ export function calculateEsgMetrics(estimate: EsgAiEstimateRaw): EsgMetricsResul
       const dispCo2e = matWeight * factor.disposalFactor; // 末端焚化 100% 實際省下，不打折
       const water = matWeight * factor.waterFootprintFactor * replacementRate;
 
-      manufacturingSavedCo2eKg += mfgCo2e;
+      massManufacturingCo2eKg += mfgCo2e;
       disposalSavedCo2eKg += dispCo2e;
-      savedWaterLiters += water;
+      massWaterLiters += water;
 
       return {
         material_code: entry.material_code,
@@ -184,12 +204,28 @@ export function calculateEsgMetrics(estimate: EsgAiEstimateRaw): EsgMetricsResul
     }
   );
 
+  // 混合式 LCA：命中官方單機產品基準時，製造階段碳排與水足跡改採產品級基準 × 成色替代率
+  const manufacturingSavedCo2eKg = unitBenchmark
+    ? unitBenchmark.manufacturingCo2eKg * replacementRate
+    : massManufacturingCo2eKg;
+  const savedWaterLiters = unitBenchmark
+    ? unitBenchmark.waterFootprintLiters * replacementRate
+    : massWaterLiters;
+
   const logisticsSavedCo2eKg = logistics.logisticsCo2eKg;
   const savedPackagingWasteKg = logistics.packagingWasteKg;
   const totalSavedCo2eKg =
     manufacturingSavedCo2eKg + disposalSavedCo2eKg + logisticsSavedCo2eKg;
 
+  const uncertaintyMargin =
+    CONFIDENCE_UNCERTAINTY_RATES[estimate.confidence_level] ?? 0.18;
+  const co2eRangeLowKg = totalSavedCo2eKg * (1 - uncertaintyMargin);
+  const co2eRangeHighKg = totalSavedCo2eKg * (1 + uncertaintyMargin);
+
   return {
+    methodologyMode: unitBenchmark ? 'unit_product_lca' : 'material_mass_lca',
+    unitBenchmarkLabel: unitBenchmark?.label,
+    unitBenchmarkSource: unitBenchmark?.source,
     normalizedBreakdown,
     materialDetails,
     replacementRate,
@@ -197,6 +233,9 @@ export function calculateEsgMetrics(estimate: EsgAiEstimateRaw): EsgMetricsResul
     disposalSavedCo2eKg: round(disposalSavedCo2eKg, 3),
     logisticsSavedCo2eKg: round(logisticsSavedCo2eKg, 3),
     totalSavedCo2eKg: round(totalSavedCo2eKg, 3),
+    uncertaintyMargin,
+    co2eRangeLowKg: round(co2eRangeLowKg, 2),
+    co2eRangeHighKg: round(co2eRangeHighKg, 2),
     savedWaterLiters: round(savedWaterLiters, 1),
     savedPackagingWasteKg: round(savedPackagingWasteKg, 3),
   };
@@ -213,6 +252,8 @@ export function aggregateEsgSummary(
   let disposalSavedCo2eKg = 0;
   let logisticsSavedCo2eKg = 0;
   let totalSavedCo2eKg = 0;
+  let co2eRangeLowKg = 0;
+  let co2eRangeHighKg = 0;
   let savedWaterLiters = 0;
   let savedPackagingWasteKg = 0;
 
@@ -230,6 +271,14 @@ export function aggregateEsgSummary(
     disposalSavedCo2eKg += rec.metrics.disposalSavedCo2eKg;
     logisticsSavedCo2eKg += rec.metrics.logisticsSavedCo2eKg;
     totalSavedCo2eKg += rec.metrics.totalSavedCo2eKg;
+    const itemMargin =
+      rec.metrics.uncertaintyMargin ??
+      CONFIDENCE_UNCERTAINTY_RATES[rec.estimate.confidence_level] ??
+      0.18;
+    co2eRangeLowKg +=
+      rec.metrics.co2eRangeLowKg ?? rec.metrics.totalSavedCo2eKg * (1 - itemMargin);
+    co2eRangeHighKg +=
+      rec.metrics.co2eRangeHighKg ?? rec.metrics.totalSavedCo2eKg * (1 + itemMargin);
     savedWaterLiters += rec.metrics.savedWaterLiters;
     savedPackagingWasteKg += rec.metrics.savedPackagingWasteKg;
 
@@ -296,6 +345,8 @@ export function aggregateEsgSummary(
     disposalSavedCo2eKg: round(disposalSavedCo2eKg, 2),
     logisticsSavedCo2eKg: round(logisticsSavedCo2eKg, 2),
     totalSavedCo2eKg: round(totalSavedCo2eKg, 2),
+    co2eRangeLowKg: round(co2eRangeLowKg, 2),
+    co2eRangeHighKg: round(co2eRangeHighKg, 2),
     savedWaterLiters: round(savedWaterLiters, 0),
     savedPackagingWasteKg: round(savedPackagingWasteKg, 2),
     equivalentTrees: round(
@@ -339,23 +390,24 @@ export function buildLocalHeuristicEstimate(input: {
     condition_grade = 'C';
   }
 
-  // 1. 小冰箱 / 大型家電
+  // 1. 小冰箱 / 大型家電（採產品級冰箱 LCA 基準，控制板僅佔 4%）
   if (/冰箱|冷藏/.test(text)) {
     return {
       identified_item_name: '宿舍雙門/單門小冰箱',
       standard_category: '3C家電',
       condition_grade,
-      estimated_weight_kg: 18.5,
+      estimated_weight_kg: 22.0,
       parcel_size_type: 'large',
       confidence_level: 'medium',
+      matched_product_lca_code: 'mini_fridge_appliance',
       material_breakdown: [
-        { material_code: 'metal_steel_iron', ratio: 0.5 },
-        { material_code: 'plastic_abs_pp', ratio: 0.3 },
-        { material_code: 'electronic_pcba', ratio: 0.15 },
-        { material_code: 'metal_aluminum', ratio: 0.05 },
+        { material_code: 'metal_steel_iron', ratio: 0.56 },
+        { material_code: 'plastic_abs_pp', ratio: 0.32 },
+        { material_code: 'metal_aluminum', ratio: 0.08 },
+        { material_code: 'electronic_pcba', ratio: 0.04 },
       ],
       reasoning_summary:
-        '依台灣市售宿舍 45~90L 小冰箱規格推估淨重約 18.5 kg，以鋼鐵箱體、內襯塑膠與壓縮機電子模組為主。',
+        '依台灣市售宿舍 80~100L 小冰箱規格推估淨重 22 kg，製造減碳採 EU JRC / Ecoinvent 冰箱單機 LCA 基準，控制電路板嚴格限制於 4%。',
     };
   }
 
@@ -368,17 +420,18 @@ export function buildLocalHeuristicEstimate(input: {
       estimated_weight_kg: 2.8,
       parcel_size_type: 'large',
       confidence_level: 'medium',
+      matched_product_lca_code: 'none',
       material_breakdown: [
-        { material_code: 'plastic_abs_pp', ratio: 0.6 },
-        { material_code: 'metal_steel_iron', ratio: 0.25 },
-        { material_code: 'electronic_pcba', ratio: 0.15 },
+        { material_code: 'plastic_abs_pp', ratio: 0.62 },
+        { material_code: 'metal_steel_iron', ratio: 0.33 },
+        { material_code: 'electronic_pcba', ratio: 0.05 },
       ],
       reasoning_summary:
-        '參考常見 12~14 吋家用電風扇重量推估 2.8 kg，由 ABS 外殼、金屬馬達鐵網與控制電路構成。',
+        '參考 12~14 吋家用電風扇推估淨重 2.8 kg，由 ABS 外殼、金屬馬達鐵網與 5% 控制電路構成。',
     };
   }
 
-  // 3. 快煮鍋 / 電鍋 / 吹風機 / 檯燈
+  // 3. 快煮鍋 / 電鍋 / 吹風機 / 檯燈（物理上限：控制電路板 4%~6%）
   if (/快煮鍋|電鍋|美食鍋|檯燈|台燈|吹風機|除濕機|微波爐/.test(text)) {
     const isLamp = /檯燈|台燈/.test(text);
     const isPot = /快煮鍋|電鍋|美食鍋/.test(text);
@@ -390,55 +443,82 @@ export function buildLocalHeuristicEstimate(input: {
         : '生活小型家電',
       standard_category: '3C家電',
       condition_grade,
-      estimated_weight_kg: isLamp ? 1.4 : isPot ? 1.2 : 1.6,
+      estimated_weight_kg: isLamp ? 1.3 : isPot ? 1.2 : 1.5,
       parcel_size_type: 'large',
       confidence_level: 'medium',
+      matched_product_lca_code: 'none',
       material_breakdown: isPot
         ? [
-            { material_code: 'metal_steel_iron', ratio: 0.4 },
-            { material_code: 'plastic_abs_pp', ratio: 0.3 },
+            { material_code: 'metal_steel_iron', ratio: 0.45 },
+            { material_code: 'plastic_abs_pp', ratio: 0.35 },
             { material_code: 'glass_ceramic', ratio: 0.15 },
-            { material_code: 'electronic_pcba', ratio: 0.15 },
+            { material_code: 'electronic_pcba', ratio: 0.05 },
           ]
         : [
-            { material_code: 'plastic_abs_pp', ratio: 0.45 },
-            { material_code: 'metal_aluminum', ratio: 0.3 },
-            { material_code: 'electronic_pcba', ratio: 0.25 },
+            { material_code: 'plastic_abs_pp', ratio: 0.55 },
+            { material_code: 'metal_aluminum', ratio: 0.39 },
+            { material_code: 'electronic_pcba', ratio: 0.06 },
           ],
       reasoning_summary:
-        '依市售宿舍小家電平均淨重推估，由機殼塑膠、金屬導熱／支架結構及電源控制板組成。',
+        '依市售宿舍小家電平均淨重與真實物理拆解結構推估，控制電源板比例嚴格約束於 5%~6%。',
     };
   }
 
-  // 4. 筆電 / 平板 / 耳機 / 觸控筆 / 計算機 / 3C配件
+  // 4. 筆電 / 平板 / 耳機 / 觸控筆 / 計算機 / 3C配件（混合式產品級 LCA）
   if (/ipad|筆電|平板|apple pencil|觸控筆|耳機|airpods|鍵盤|滑鼠|螢幕|行動電源|計算機|類紙膜/.test(text)) {
+    const isPaperlike = /類紙膜/.test(text) && !/apple pencil|觸控筆/.test(text);
+    const matchedLca: UnitProductLcaCode | 'none' = isPaperlike
+      ? 'none'
+      : /筆電|macbook/.test(text)
+      ? 'laptop_ultrabook'
+      : /觸控筆|apple pencil/.test(text)
+      ? 'stylus_smart_accessory'
+      : /airpods|真無線/.test(text)
+      ? 'tws_earbuds'
+      : /耳機|wh-1000/.test(text)
+      ? 'anc_headphones'
+      : /計算機/.test(text)
+      ? 'scientific_calculator'
+      : /螢幕/.test(text)
+      ? 'monitor_display'
+      : /鍵盤|滑鼠|行動電源/.test(text)
+      ? 'smart_keyboard_mouse'
+      : /ipad|平板/.test(text)
+      ? 'tablet_ipad'
+      : 'none';
+
     const isAccessory = /類紙膜|保護殼|觸控筆|pencil|耳機|滑鼠|計算機/.test(text);
     return {
-      identified_item_name: /類紙膜/.test(text)
+      identified_item_name: isPaperlike
         ? 'iPad 類紙膜與平板配件組'
         : /觸控筆|pencil/.test(text)
-        ? '觸控筆／手寫筆'
+        ? '觸控筆／Apple Pencil'
         : /耳機|airpods/.test(text)
-        ? '無線藍牙耳機'
+        ? '主動降噪無線藍牙耳機'
+        : /計算機/.test(text)
+        ? 'CASIO 工程型計算機'
         : '3C 數位裝置與周邊',
       standard_category: '3C家電',
       condition_grade,
       estimated_weight_kg: isAccessory ? 0.25 : 0.95,
       parcel_size_type: 'small',
       confidence_level: 'medium',
-      material_breakdown: /類紙膜/.test(text)
+      matched_product_lca_code: matchedLca,
+      material_breakdown: isPaperlike
         ? [
             { material_code: 'plastic_abs_pp', ratio: 0.7 },
             { material_code: 'wood_paper', ratio: 0.3 },
           ]
         : [
-            { material_code: 'electronic_pcba', ratio: 0.45 },
-            { material_code: 'metal_aluminum', ratio: 0.3 },
-            { material_code: 'plastic_abs_pp', ratio: 0.2 },
+            { material_code: 'plastic_abs_pp', ratio: 0.45 },
+            { material_code: 'metal_aluminum', ratio: 0.28 },
+            { material_code: 'electronic_pcba', ratio: 0.22 },
             { material_code: 'glass_ceramic', ratio: 0.05 },
           ],
       reasoning_summary:
-        '依台灣市售 3C 裝置與周邊淨重基準推估，含高精度電路板、輕合金機身及外殼保護塑膠。',
+        matchedLca !== 'none'
+          ? '高精密 3C 產品採原廠公開環境報告與 Ecoinvent 產品級 LCA 基準核算製造碳排，避免僅依重量估算而低估晶片與電池碳足跡。'
+          : '依台灣市售平板配件淨重基準推估塑膠與紙材組成。',
     };
   }
 

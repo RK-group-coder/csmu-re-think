@@ -43,6 +43,9 @@ function localEsgApiPlugin(openaiApiKey?: string): Plugin {
               typeof parsedBody.imageUrl === 'string'
                 ? parsedBody.imageUrl.trim()
                 : undefined,
+            extraImageUrls: Array.isArray(parsedBody.extraImageUrls)
+              ? parsedBody.extraImageUrls.filter((u): u is string => typeof u === 'string')
+              : undefined,
             apiKey: openaiApiKey,
           });
 

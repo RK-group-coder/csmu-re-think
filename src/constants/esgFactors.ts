@@ -221,5 +221,129 @@ export const CATEGORY_CHART_COLORS: Record<StandardEsgCategory, string> = {
   其他: '#8C8F89',
 };
 
-export const DEFAULT_CAMPUS_SITE = '大慶拾物所 - 中山醫學大學';
+export const DEFAULT_CAMPUS_SITE = '大慶拾物所 - 中山醫生活圈';
+
+/**
+ * 混合式 LCA（Hybrid LCA）：高精密 3C 與壓縮機家電「產品級官方碳足跡基準表」
+ * 針對半導體晶圓、鋰電池或冷媒壓縮機主導碳排之品項，單純以重量 × 材質係數會嚴重低估或失真，
+ * 因此改以原廠環境報告（Product Environmental Report）與 Ecoinvent / EU JRC 單機 LCA 作為製造階段基準。
+ */
+export type UnitProductLcaCode =
+  | 'laptop_ultrabook'
+  | 'tablet_ipad'
+  | 'smartphone'
+  | 'monitor_display'
+  | 'anc_headphones'
+  | 'tws_earbuds'
+  | 'stylus_smart_accessory'
+  | 'smart_keyboard_mouse'
+  | 'scientific_calculator'
+  | 'mini_fridge_appliance';
+
+export interface UnitProductLcaBenchmark {
+  code: UnitProductLcaCode;
+  label: string;
+  manufacturingCo2eKg: number; // kg CO2e / unit (cradle-to-gate manufacturing)
+  waterFootprintLiters: number; // liters / unit
+  source: string;
+}
+
+export const UNIT_PRODUCT_LCA_CODES: UnitProductLcaCode[] = [
+  'laptop_ultrabook',
+  'tablet_ipad',
+  'smartphone',
+  'monitor_display',
+  'anc_headphones',
+  'tws_earbuds',
+  'stylus_smart_accessory',
+  'smart_keyboard_mouse',
+  'scientific_calculator',
+  'mini_fridge_appliance',
+];
+
+export const UNIT_PRODUCT_LCA_BENCHMARKS: Record<
+  UnitProductLcaCode,
+  UnitProductLcaBenchmark
+> = {
+  laptop_ultrabook: {
+    code: 'laptop_ultrabook',
+    label: '筆記型電腦（Laptop / MacBook）',
+    manufacturingCo2eKg: 185.0,
+    waterFootprintLiters: 12000,
+    source: 'Apple MacBook Air / Dell Latitude Product Environmental Report 2024',
+  },
+  tablet_ipad: {
+    code: 'tablet_ipad',
+    label: '平板電腦（iPad / Tablet）',
+    manufacturingCo2eKg: 75.0,
+    waterFootprintLiters: 5200,
+    source: 'Apple iPad Product Environmental Report 2024',
+  },
+  smartphone: {
+    code: 'smartphone',
+    label: '智慧型手機（Smartphone）',
+    manufacturingCo2eKg: 62.0,
+    waterFootprintLiters: 4500,
+    source: 'Apple iPhone / Fairphone LCA Report 2024',
+  },
+  monitor_display: {
+    code: 'monitor_display',
+    label: '電腦顯示器 / 螢幕（24–27 吋）',
+    manufacturingCo2eKg: 210.0,
+    waterFootprintLiters: 9500,
+    source: 'Dell UltraSharp / Ecoinvent 3.8 LCD Display LCA',
+  },
+  anc_headphones: {
+    code: 'anc_headphones',
+    label: '頭戴式主動降噪藍牙耳機',
+    manufacturingCo2eKg: 22.0,
+    waterFootprintLiters: 1100,
+    source: 'Sony / Apple Over-Ear Audio LCA & Ecoinvent 3.8',
+  },
+  tws_earbuds: {
+    code: 'tws_earbuds',
+    label: '真無線藍牙耳機（TWS / AirPods）',
+    manufacturingCo2eKg: 11.5,
+    waterFootprintLiters: 650,
+    source: 'Apple AirPods / Fraunhofer Audio Electronics LCA',
+  },
+  stylus_smart_accessory: {
+    code: 'stylus_smart_accessory',
+    label: '觸控筆 / 智慧穿戴配件（Apple Pencil / 手錶）',
+    manufacturingCo2eKg: 14.0,
+    waterFootprintLiters: 700,
+    source: 'Apple Pencil / Watch Environmental Report',
+  },
+  smart_keyboard_mouse: {
+    code: 'smart_keyboard_mouse',
+    label: '無線鍵盤 / 滑鼠 / 行動電源',
+    manufacturingCo2eKg: 16.5,
+    waterFootprintLiters: 850,
+    source: 'Logitech Carbon Clarity / Ecoinvent 3.8',
+  },
+  scientific_calculator: {
+    code: 'scientific_calculator',
+    label: '工程型計算機 / 電子辭典',
+    manufacturingCo2eKg: 9.5,
+    waterFootprintLiters: 420,
+    source: 'Ecoinvent 3.8 Small Consumer Electronics LCA',
+  },
+  mini_fridge_appliance: {
+    code: 'mini_fridge_appliance',
+    label: '宿舍單門 / 雙門小冰箱（80–120L）',
+    manufacturingCo2eKg: 145.0,
+    waterFootprintLiters: 4800,
+    source: 'EU JRC / Ecoinvent 3.8 Domestic Refrigerator LCA（含壓縮機與隔熱層）',
+  },
+};
+
+export const UNIT_PRODUCT_LCA_LIST: UnitProductLcaBenchmark[] =
+  UNIT_PRODUCT_LCA_CODES.map((c) => UNIT_PRODUCT_LCA_BENCHMARKS[c]);
+
+/** 依 AI 辨識信心度對應的保守誤差區間（±%） */
+export const CONFIDENCE_UNCERTAINTY_RATES: Record<ConfidenceLevel, number> = {
+  high: 0.12,
+  medium: 0.18,
+  low: 0.25,
+};
 

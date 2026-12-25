@@ -147,6 +147,7 @@ export const EsgImpactWorkbench: React.FC<EsgImpactWorkbenchProps> = ({
         title: p.title,
         description: p.description,
         imageUrl: p.images[0],
+        extraImageUrls: p.images.slice(1, 2),
         site: DEFAULT_CAMPUS_SITE,
         transactionDate: p.createdAt.slice(0, 10),
         originalCondition: p.condition,

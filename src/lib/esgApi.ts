@@ -29,6 +29,7 @@ export async function estimateItemEsg(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         imageUrl: item.imageUrl || '',
+        extraImageUrls: item.extraImageUrls || [],
         title: item.title,
         description: item.description,
       }),
