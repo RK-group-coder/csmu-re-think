@@ -13,12 +13,14 @@ import {
   Printer,
   Scale,
   Box,
+  Calculator,
 } from 'lucide-react';
 import {
   CONDITION_REPLACEMENT_RATES,
   EQUIVALENCY_BENCHMARKS,
   MATERIAL_FACTORS,
   PARCEL_LOGISTICS_SAVINGS,
+  UNIT_PRODUCT_LCA_BENCHMARKS,
 } from '../../constants/esgFactors';
 import { EsgCalculatedRecord, EsgItemInput } from '../../utils/esgCalculator';
 
@@ -57,6 +59,34 @@ export const EsgItemDetailModal: React.FC<EsgItemDetailModalProps> = ({
   const rangeLow = metrics.co2eRangeLowKg ?? totalCo2e * (1 - (metrics.uncertaintyMargin ?? 0.18));
   const rangeHigh = metrics.co2eRangeHighKg ?? totalCo2e * (1 + (metrics.uncertaintyMargin ?? 0.18));
   const isUnitLca = metrics.methodologyMode === 'unit_product_lca';
+  const unitBenchmark =
+    estimate.matched_product_lca_code &&
+    estimate.matched_product_lca_code !== 'none' &&
+    estimate.matched_product_lca_code in UNIT_PRODUCT_LCA_BENCHMARKS
+      ? UNIT_PRODUCT_LCA_BENCHMARKS[estimate.matched_product_lca_code]
+      : undefined;
+
+  // Step-by-step live formula strings with actual numbers plugged in
+  const mfgTermsText = metrics.materialDetails
+    .map((m) => {
+      const f = MATERIAL_FACTORS[m.material_code];
+      return `(${m.weightKg.toFixed(3)} × ${f.manufacturingFactor.toFixed(2)})`;
+    })
+    .join(' + ');
+
+  const dispTermsText = metrics.materialDetails
+    .map((m) => {
+      const f = MATERIAL_FACTORS[m.material_code];
+      return `(${m.weightKg.toFixed(3)} × ${f.disposalFactor.toFixed(2)})`;
+    })
+    .join(' + ');
+
+  const waterTermsText = metrics.materialDetails
+    .map((m) => {
+      const f = MATERIAL_FACTORS[m.material_code];
+      return `(${m.weightKg.toFixed(3)} × ${f.waterFootprintFactor.toLocaleString()})`;
+    })
+    .join(' + ');
 
   return (
     <div
@@ -420,14 +450,120 @@ export const EsgItemDetailModal: React.FC<EsgItemDetailModalProps> = ({
             </div>
           </div>
 
-          {/* Calculation Formula Audit Note */}
-          <div className="p-3.5 rounded-lg bg-paper border border-paper-border text-[11px] text-ink-muted leading-relaxed space-y-1">
-            <p className="font-bold text-ink">單件計算公式備查：</p>
-            <p className="font-mono">
-              總減碳量 ({totalCo2e.toFixed(2)} kg CO2e) = 避免新品製造 ({metrics.manufacturingSavedCo2eKg.toFixed(2)}) + 免除末端焚化 ({metrics.disposalSavedCo2eKg.toFixed(2)}) + 省下網購物流 ({metrics.logisticsSavedCo2eKg.toFixed(2)})
-            </p>
-            <p>
-              計算時間：{record.calculatedAt}｜系統由固定 LCA 係數確定性運算產出，不含 AI 自由估算之碳排數值。
+          {/* Full Step-by-Step Calculation Formula Audit Trail */}
+          <div className="p-4 sm:p-5 rounded-xl bg-paper border border-paper-border space-y-3.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-paper-border">
+              <h3 className="text-sm font-bold text-ink flex items-center gap-1.5">
+                <Calculator className="w-4 h-4 text-csmu" />
+                <span>完整計算公式與代入驗算（Calculation Audit Trail）</span>
+              </h3>
+              <span className="text-[11px] font-mono text-ink-faint">
+                確定性靜態係數公式・可逐項手算複核
+              </span>
+            </div>
+
+            <div className="space-y-2.5 text-[11px] sm:text-xs leading-relaxed">
+              {/* Step 1: Material Weight */}
+              <div className="p-3 rounded-lg bg-white border border-paper-border space-y-1">
+                <p className="font-bold text-ink">
+                  1. 各材質淨重拆解公式：
+                  <span className="font-mono font-normal text-ink-muted ml-1">
+                    單項材質淨重 = 總淨重 ({estimate.estimated_weight_kg.toFixed(2)} kg) × 材質佔比
+                  </span>
+                </p>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-ink-muted">
+                  {metrics.materialDetails.map((m) => (
+                    <span key={m.material_code}>
+                      {MATERIAL_FACTORS[m.material_code].shortName}：{estimate.estimated_weight_kg.toFixed(2)} × {(m.ratio * 100).toFixed(0)}% = <strong className="text-ink">{m.weightKg.toFixed(3)} kg</strong>
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Step 2: Manufacturing CO2e */}
+              <div className="p-3 rounded-lg bg-white border border-paper-border space-y-1">
+                <p className="font-bold text-csmu-dark">
+                  2. 避免新品製造碳排公式：
+                  <span className="font-mono font-normal text-ink-muted ml-1">
+                    {isUnitLca
+                      ? '新品製造減碳 = 官方單機製造基準 × 成色替代率'
+                      : '新品製造減碳 = Σ(材質淨重 × 製造係數) × 成色替代率'}
+                  </span>
+                </p>
+                <p className="font-mono text-[11px] text-ink break-words">
+                  {isUnitLca && unitBenchmark ? (
+                    <>
+                      = {unitBenchmark.manufacturingCo2eKg.toFixed(2)} kg CO2e × {metrics.replacementRate.toFixed(2)}（{estimate.condition_grade} 級替代率）= <strong className="text-csmu">{metrics.manufacturingSavedCo2eKg.toFixed(3)} kg CO2e</strong>
+                    </>
+                  ) : (
+                    <>
+                      = [{mfgTermsText}] × {metrics.replacementRate.toFixed(2)}（{estimate.condition_grade} 級替代率）= <strong className="text-csmu">{metrics.manufacturingSavedCo2eKg.toFixed(3)} kg CO2e</strong>
+                    </>
+                  )}
+                </p>
+              </div>
+
+              {/* Step 3: Disposal CO2e */}
+              <div className="p-3 rounded-lg bg-white border border-paper-border space-y-1">
+                <p className="font-bold text-terracotta">
+                  3. 免除末端焚化碳排公式（100% 實際省下，不打折）：
+                  <span className="font-mono font-normal text-ink-muted ml-1">
+                    末端焚化減碳 = Σ(材質淨重 × 焚化處置係數)
+                  </span>
+                </p>
+                <p className="font-mono text-[11px] text-ink break-words">
+                  = {dispTermsText} = <strong className="text-terracotta">{metrics.disposalSavedCo2eKg.toFixed(3)} kg CO2e</strong>
+                </p>
+              </div>
+
+              {/* Step 4: Campus Meetup Logistics & Packaging */}
+              <div className="p-3 rounded-lg bg-white border border-paper-border space-y-1">
+                <p className="font-bold text-ink">
+                  4. 校內面交省下網購物流與一次性包材：
+                  <span className="font-mono font-normal text-ink-muted ml-1">
+                    依包裹規模（{parcelInfo.shortLabel}）套用靜態常數
+                  </span>
+                </p>
+                <p className="font-mono text-[11px] text-ink">
+                  物流減碳 = <strong className="text-sky-800">{metrics.logisticsSavedCo2eKg.toFixed(2)} kg CO2e</strong>｜省下一次性包材 = <strong>{metrics.savedPackagingWasteKg.toFixed(2)} kg</strong>
+                </p>
+              </div>
+
+              {/* Step 5: Total CO2e & Uncertainty Interval */}
+              <div className="p-3 rounded-lg bg-csmu-light/50 border border-csmu/30 space-y-1">
+                <p className="font-bold text-csmu-dark">
+                  5. 單件總減碳量與保守估算區間：
+                  <span className="font-mono font-normal text-ink-muted ml-1">
+                    總減碳量 = 製造減碳 + 焚化減碳 + 物流減碳
+                  </span>
+                </p>
+                <p className="font-mono text-[11px] text-ink">
+                  = {metrics.manufacturingSavedCo2eKg.toFixed(3)} + {metrics.disposalSavedCo2eKg.toFixed(3)} + {metrics.logisticsSavedCo2eKg.toFixed(3)} = <strong className="text-csmu text-xs">{totalCo2e.toFixed(2)} kg CO2e</strong>
+                </p>
+                <p className="font-mono text-[11px] text-ink-muted">
+                  保守誤差區間 = {totalCo2e.toFixed(2)} × (1 ± {uncertaintyPct}%) = <strong className="text-ink">{rangeLow.toFixed(2)} ～ {rangeHigh.toFixed(2)} kg CO2e</strong>
+                </p>
+              </div>
+
+              {/* Step 6: Virtual Water & Equivalencies */}
+              <div className="p-3 rounded-lg bg-white border border-paper-border space-y-1">
+                <p className="font-bold text-ink">
+                  6. 虛擬水與日常等效換算公式：
+                </p>
+                <p className="font-mono text-[11px] text-ink break-words">
+                  虛擬水節省 ={' '}
+                  {isUnitLca && unitBenchmark
+                    ? `${unitBenchmark.waterFootprintLiters.toLocaleString()} L × ${metrics.replacementRate.toFixed(2)} = ${Math.round(metrics.savedWaterLiters).toLocaleString()} L`
+                    : `[${waterTermsText}] × ${metrics.replacementRate.toFixed(2)} = ${Math.round(metrics.savedWaterLiters).toLocaleString()} L`}
+                </p>
+                <p className="font-mono text-[11px] text-ink-muted">
+                  樹木年吸碳：{totalCo2e.toFixed(2)} ÷ {EQUIVALENCY_BENCHMARKS.TREE_ANNUAL_CO2E_KG} = {eqTrees.toFixed(2)} 棵｜寶特瓶：{totalCo2e.toFixed(2)} ÷ {EQUIVALENCY_BENCHMARKS.PET_BOTTLE_CO2E_KG} = {eqBottles.toLocaleString()} 個｜北高高鐵：{totalCo2e.toFixed(2)} ÷ {EQUIVALENCY_BENCHMARKS.THSR_TPE_KHH_CO2E_KG} = {eqThsr.toFixed(2)} 趟
+                </p>
+              </div>
+            </div>
+
+            <p className="text-[10px] text-ink-faint pt-1 border-t border-paper-border">
+              計算時間：{record.calculatedAt}｜以上所有數字均由確定性程式碼依靜態 LCA 係數表運算產出，不含 AI 自由猜測之碳排數值。
             </p>
           </div>
         </div>
