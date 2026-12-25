@@ -68,14 +68,22 @@ export const EsgImpactWorkbench: React.FC<EsgImpactWorkbenchProps> = ({
   const [recordsMap, setRecordsMap] = useState<
     Record<string, EsgCalculatedRecord>
   >(() => readStorage<Record<string, EsgCalculatedRecord>>(STORAGE_KEYS.RECORDS, {}));
-  const [reportMeta, setReportMeta] = useState<EsgReportMeta>(() =>
-    readStorage<EsgReportMeta>(STORAGE_KEYS.REPORT_META, {
-      projectName: '115學年度校園二手循環與漂書減廢行動',
+  const [reportMeta, setReportMeta] = useState<EsgReportMeta>(() => {
+    const stored = readStorage<EsgReportMeta>(STORAGE_KEYS.REPORT_META, {
+      projectName: '115學年度校園二手循環減廢行動',
       partnerName: '中山醫學大學（大慶拾物所站點）',
       periodLabel: `2026-10-01 至 ${new Date().toISOString().slice(0, 10)}`,
-      issuerName: '拾物所 / 健人建智休閒事業有限公司',
-    })
-  );
+      issuerName: '拾物者',
+    });
+    const next = { ...stored };
+    if (next.issuerName && next.issuerName.includes('健人建智')) {
+      next.issuerName = '拾物者';
+    }
+    if (next.projectName && next.projectName.includes('與漂書')) {
+      next.projectName = next.projectName.replace('與漂書', '');
+    }
+    return next;
+  });
 
   useEffect(() => {
     try {

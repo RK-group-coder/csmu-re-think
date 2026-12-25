@@ -199,7 +199,7 @@ export const EsgReportView: React.FC<EsgReportViewProps> = ({
 
             <div>
               <label className="block text-[10px] font-bold uppercase tracking-wider text-ink-faint mb-0.5">
-                合作學校／企業贊助單位名稱
+                學校單位
               </label>
               <input
                 type="text"
