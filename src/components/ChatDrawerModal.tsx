@@ -15,8 +15,6 @@ import {
   User,
   Trash2,
   Search,
-  Trash2,
-  Search,
 } from 'lucide-react';
 import { ChatThread, ListingStatus, Product, UserProfile } from '../types';
 import { QUICK_CHAT_PHRASES } from '../data/csmuData';
