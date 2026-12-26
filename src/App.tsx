@@ -2200,6 +2200,15 @@ export function App() {
                 <Mail className="w-3.5 h-3.5" />
                 <span>訂閱拾物者電子報</span>
               </button>
+              <div className="pt-1.5 space-y-0.5">
+                <p className="font-bold text-ink">客服聯絡信箱</p>
+                <a
+                  href="mailto:contact@pickertw.com"
+                  className="font-mono text-csmu hover:underline inline-block"
+                >
+                  contact@pickertw.com
+                </a>
+              </div>
             </div>
           </div>
         </div>
