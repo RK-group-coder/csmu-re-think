@@ -2339,6 +2339,13 @@ export function App() {
               )
             );
           }}
+          onDeleteThread={(tid) => {
+            setChats((prev) => prev.filter((t) => t.id !== tid));
+            if (activeChatThreadId === tid) {
+              setActiveChatThreadId(null);
+            }
+            showToast('✓ 已刪除該聊天室');
+          }}
           onReturnToProduct={() => {
             const backProd = chatReturnProduct;
             setShowChatModal(false);

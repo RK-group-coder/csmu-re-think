@@ -13,6 +13,10 @@ import {
   Star,
   ArrowLeft,
   User,
+  Trash2,
+  Search,
+  Trash2,
+  Search,
 } from 'lucide-react';
 import { ChatThread, ListingStatus, Product, UserProfile } from '../types';
 import { QUICK_CHAT_PHRASES } from '../data/csmuData';
@@ -30,6 +34,7 @@ interface ChatDrawerModalProps {
   onDismissPendingInquiry?: () => void;
   onReturnToProduct?: () => void;
   onSelectThread: (threadId: string) => void;
+  onDeleteThread?: (threadId: string) => void;
   onClose: () => void;
   onSendMessage: (threadId: string, text: string, imageUrl?: string) => void;
   onChangeProductStatus: (
@@ -58,6 +63,7 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
   onDismissPendingInquiry,
   onReturnToProduct,
   onSelectThread,
+  onDeleteThread,
   onClose,
   onSendMessage,
   onChangeProductStatus,
@@ -66,14 +72,34 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
   onOpenReportModal,
 }) => {
   const [inputText, setInputText] = useState('');
+  const [chatSearchQuery, setChatSearchQuery] = useState('');
   // On mobile, start on list when opened from header icon; start in room when opened from product/wanted
   const [mobileShowList, setMobileShowList] = useState(initialView === 'list');
+  const [swipedThreadId, setSwipedThreadId] = useState<string | null>(null);
+  const [dragState, setDragState] = useState<{ id: string; offset: number } | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number; id: string; lockedHorizontal: boolean } | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // Sort threads so unread messages automatically float to the top
-  const sortedThreads = [...threads].sort(
-    (a, b) => (b.unreadCount > 0 ? 1 : 0) - (a.unreadCount > 0 ? 1 : 0)
-  );
+  // Sort threads so unread messages automatically float to the top, then filter by search query
+  const sortedThreads = [...threads]
+    .sort((a, b) => (b.unreadCount > 0 ? 1 : 0) - (a.unreadCount > 0 ? 1 : 0))
+    .filter((t) => {
+      const q = chatSearchQuery.trim().toLowerCase();
+      if (!q) return true;
+      const otherId = t.buyerId === currentUser.id ? t.sellerId : t.buyerId;
+      const otherUser = allUsers.find((u) => u.id === otherId);
+      const prod = allProducts.find((p) => p.id === t.productId);
+      const haystack = [
+        otherUser?.nickname || '',
+        otherUser?.name || '',
+        otherUser?.department || '',
+        prod?.title || '',
+        ...t.messages.map((m) => m.text),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
 
   const activeThread = activeThreadId
     ? threads.find((t) => t.id === activeThreadId) || null
@@ -151,33 +177,46 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
               <button
                 type="button"
                 onClick={() => onReturnToProduct?.()}
-                className="px-2 py-1 rounded border border-paper-border bg-paper-card text-xs font-bold text-ink hover:border-csmu flex items-center gap-1 shrink-0 transition-colors"
+                className="p-1.5 -ml-1.5 rounded-lg text-ink hover:bg-paper-muted flex items-center gap-1 text-xs font-bold shrink-0 transition-colors"
+                aria-label="返回商品頁"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                <ArrowLeft className="w-5 h-5" />
                 <span>返回商品頁</span>
               </button>
             ) : !mobileShowList ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setMobileShowList(true)}
+                  className="md:hidden p-1.5 -ml-1.5 rounded-lg text-ink hover:bg-paper-muted flex items-center shrink-0 transition-colors"
+                  aria-label="返回所有聊天室"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="hidden md:flex p-1.5 -ml-1.5 rounded-lg text-ink hover:bg-paper-muted items-center shrink-0 transition-colors"
+                  aria-label="返回"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+              </>
+            ) : (
               <button
                 type="button"
-                onClick={() => setMobileShowList(true)}
-                className="md:hidden px-2 py-1 rounded border border-paper-border bg-paper-card text-xs font-bold text-ink flex items-center gap-1 shrink-0"
+                onClick={onClose}
+                className="p-1.5 -ml-1.5 rounded-lg text-ink hover:bg-paper-muted flex items-center shrink-0 transition-colors"
+                aria-label="返回"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>列表 ({threads.length})</span>
+                <ArrowLeft className="w-5 h-5" />
               </button>
-            ) : null}
+            )}
             <MessageSquare className="w-4 h-4 text-csmu shrink-0 hidden sm:block" />
             <h2 className="text-sm sm:text-base font-bold text-ink truncate">
-              站內訊專區
+              所有聊天室
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-paper-muted shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
         {/* Anti-Scam Persistent Banner */}
@@ -196,13 +235,41 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
               mobileShowList ? 'flex' : 'hidden md:flex'
             } md:col-span-4 border-r border-paper-border bg-paper overflow-y-auto flex-col min-h-0`}
           >
-            <div className="p-3 border-b border-paper-border text-xs font-bold text-ink-muted flex items-center justify-between">
-              <span>進行中的相談對話 ({threads.length})</span>
+            <div className="p-2.5 border-b border-paper-border space-y-2 shrink-0">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-ink-faint absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={chatSearchQuery}
+                  onChange={(e) => setChatSearchQuery(e.target.value)}
+                  placeholder="搜尋聊天室（暱稱、商品或對話內容）..."
+                  className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-paper-border bg-paper-card text-xs text-ink placeholder:text-ink-faint focus:outline-none focus:border-csmu"
+                />
+                {chatSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setChatSearchQuery('')}
+                    aria-label="清除搜尋"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <div className="px-0.5 text-[11px] font-bold text-ink-muted flex items-center justify-between">
+                <span>
+                  {chatSearchQuery.trim()
+                    ? `搜尋結果 (${sortedThreads.length})`
+                    : `進行中的相談對話 (${threads.length})`}
+                </span>
+              </div>
             </div>
 
-            {threads.length === 0 ? (
+            {sortedThreads.length === 0 ? (
               <div className="p-6 text-center text-xs text-ink-muted">
-                尚無私訊紀錄，在商品頁點擊「一鍵私訊賣家」即可自動帶入商品開始對話！
+                {chatSearchQuery.trim()
+                  ? `找不到包含「${chatSearchQuery}」的聊天室`
+                  : '尚無私訊紀錄，在商品頁點擊「聯絡賣家」即可開始對話！'}
               </div>
             ) : (
               <div className="divide-y divide-paper-border">
@@ -213,63 +280,160 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                   const lastMsg = t.messages[t.messages.length - 1];
                   const isSelected = activeThread?.id === t.id;
                   const hasUnread = t.unreadCount > 0;
+                  const isSwiped = swipedThreadId === t.id;
+                  const translateX =
+                    dragState && dragState.id === t.id
+                      ? dragState.offset
+                      : isSwiped
+                      ? -80
+                      : 0;
 
                   return (
-                    <button
+                    <div
                       key={t.id}
-                      type="button"
-                      onClick={() => {
-                        onSelectThread(t.id);
-                        setMobileShowList(false);
-                      }}
-                      className={`w-full p-3.5 text-left flex items-center gap-3 transition-colors ${
-                        isSelected
-                          ? 'bg-csmu-light/70 border-l-4 border-l-csmu'
-                          : 'hover:bg-paper-muted/70'
-                      }`}
+                      className="relative overflow-hidden bg-paper group"
                     >
-                      <div className="w-11 h-11 rounded-full overflow-hidden border border-paper-border bg-paper-muted flex items-center justify-center shrink-0">
-                        {otherUser?.avatar ? (
-                          <img
-                            src={otherUser.avatar}
-                            alt={otherUser.nickname || otherUser.name}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <User className="w-5 h-5 text-ink-faint" />
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-xs font-bold text-ink truncate">
-                            {otherUser?.nickname || otherUser?.name || '同學'}
-                          </span>
-                          <span className="text-[10px] font-mono text-ink-faint shrink-0">
-                            {t.updatedAt}
-                          </span>
+                      {/* Red Delete Action Revealed on Left Swipe */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSwipedThreadId(null);
+                          setDragState(null);
+                          onDeleteThread?.(t.id);
+                        }}
+                        className="absolute inset-y-0 right-0 w-20 bg-red-600 hover:bg-red-700 text-white flex flex-col items-center justify-center gap-0.5 text-xs font-bold transition-colors"
+                        aria-label="刪除聊天室"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <span>刪除</span>
+                      </button>
+
+                      {/* Foreground Swipeable Row */}
+                      <div
+                        onTouchStart={(e) => {
+                          const touch = e.touches[0];
+                          if (!touch) return;
+                          touchStartRef.current = {
+                            x: touch.clientX,
+                            y: touch.clientY,
+                            id: t.id,
+                            lockedHorizontal: false,
+                          };
+                        }}
+                        onTouchMove={(e) => {
+                          const start = touchStartRef.current;
+                          const touch = e.touches[0];
+                          if (!start || !touch || start.id !== t.id) return;
+                          const dx = touch.clientX - start.x;
+                          const dy = touch.clientY - start.y;
+                          if (!start.lockedHorizontal) {
+                            if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) {
+                              touchStartRef.current = null;
+                              setDragState(null);
+                              return;
+                            }
+                            if (Math.abs(dx) > 8) {
+                              start.lockedHorizontal = true;
+                            } else {
+                              return;
+                            }
+                          }
+                          const base = swipedThreadId === t.id ? -80 : 0;
+                          const nextOffset = Math.max(-88, Math.min(0, base + dx));
+                          setDragState({ id: t.id, offset: nextOffset });
+                        }}
+                        onTouchEnd={() => {
+                          if (dragState && dragState.id === t.id) {
+                            if (dragState.offset <= -36) {
+                              setSwipedThreadId(t.id);
+                            } else {
+                              setSwipedThreadId(null);
+                            }
+                          }
+                          touchStartRef.current = null;
+                          setDragState(null);
+                        }}
+                        style={{
+                          transform: `translateX(${translateX}px)`,
+                          transition:
+                            dragState && dragState.id === t.id
+                              ? 'none'
+                              : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+                        }}
+                        onClick={() => {
+                          if (swipedThreadId === t.id) {
+                            setSwipedThreadId(null);
+                            return;
+                          }
+                          if (swipedThreadId) {
+                            setSwipedThreadId(null);
+                          }
+                          onSelectThread(t.id);
+                          setMobileShowList(false);
+                        }}
+                        className={`relative z-10 w-full p-3.5 text-left flex items-center gap-3 cursor-pointer select-none ${
+                          isSelected
+                            ? 'bg-csmu-light border-l-4 border-l-csmu'
+                            : 'bg-paper hover:bg-paper-muted'
+                        }`}
+                      >
+                        <div className="w-11 h-11 rounded-full overflow-hidden border border-paper-border bg-paper-muted flex items-center justify-center shrink-0">
+                          {otherUser?.avatar ? (
+                            <img
+                              src={otherUser.avatar}
+                              alt={otherUser.nickname || otherUser.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <User className="w-5 h-5 text-ink-faint" />
+                          )}
                         </div>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs font-bold text-ink truncate">
+                              {otherUser?.nickname || otherUser?.name || '同學'}
+                            </span>
+                            <span className="text-[10px] font-mono text-ink-faint shrink-0">
+                              {t.updatedAt}
+                            </span>
+                          </div>
 
-                        {otherUser?.department && (
-                          <p className="text-[11px] font-medium text-csmu truncate">
-                            {formatDeptGrade(otherUser.department)}
+                          {otherUser?.department && (
+                            <p className="text-[11px] font-medium text-csmu truncate">
+                              {formatDeptGrade(otherUser.department)}
+                            </p>
+                          )}
+
+                          <p
+                            className={`text-xs truncate ${
+                              hasUnread ? 'font-bold text-ink' : 'text-ink-muted'
+                            }`}
+                          >
+                            {lastMsg?.text || '點擊開始對話'}
                           </p>
+                        </div>
+                        {hasUnread && (
+                          <span
+                            className="w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-red-100 shrink-0"
+                            title={`${t.unreadCount} 則未讀訊息`}
+                          />
                         )}
-
-                        <p
-                          className={`text-xs truncate ${
-                            hasUnread ? 'font-bold text-ink' : 'text-ink-muted'
-                          }`}
+                        {/* Subtle desktop hover delete trigger */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteThread?.(t.id);
+                          }}
+                          className="hidden md:flex opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-ink-faint hover:text-red-600 hover:bg-red-50 transition-all shrink-0"
+                          title="刪除聊天室"
+                          aria-label="刪除聊天室"
                         >
-                          {lastMsg?.text || '點擊開始對話'}
-                        </p>
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                      {hasUnread && (
-                        <span
-                          className="w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-red-100 shrink-0"
-                          title={`${t.unreadCount} 則未讀訊息`}
-                        />
-                      )}
-                    </button>
+                    </div>
                   );
                 })}
               </div>
