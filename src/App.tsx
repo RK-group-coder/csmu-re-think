@@ -1477,8 +1477,8 @@ export function App() {
           </nav>
 
           {/* Right Action Controls: Sell CTA, Chat Inbox, User Avatar Dropdown */}
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Post Item Button (Desktop & Tablet; on Mobile also in Bottom Nav) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Post Item Button */}
             <button
               type="button"
               onClick={() => {
@@ -1490,9 +1490,9 @@ export function App() {
                 setEditingProduct(null);
                 setShowListingModal(true);
               }}
-              className="hidden sm:flex px-3.5 py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs sm:text-sm font-bold items-center gap-1.5 shadow-sm transition-colors"
+              className="flex px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs sm:text-sm font-bold items-center gap-1 sm:gap-1.5 shadow-sm transition-colors whitespace-nowrap"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span>我要上架</span>
             </button>
 
@@ -2215,7 +2215,7 @@ export function App() {
       </footer>
 
       {/* Mobile Fixed Bottom Navigation Bar (手機版專屬底部導覽列) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-paper-card/95 backdrop-blur-md border-t border-paper-border px-2 py-1.5 grid grid-cols-4 items-center shadow-2xl">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-paper-card/95 backdrop-blur-md border-t border-paper-border px-2 py-1.5 grid grid-cols-2 items-center shadow-2xl">
         <button
           type="button"
           onClick={() => {
@@ -2233,23 +2233,6 @@ export function App() {
         <button
           type="button"
           onClick={() => {
-            if (!currentUser || !currentUser.isGoogleVerified) {
-              setShowGoogleAuthModal(true);
-              return;
-            }
-            if (!ensureNotSuspended('刊登商品')) return;
-            setEditingProduct(null);
-            setShowListingModal(true);
-          }}
-          className="flex flex-col items-center justify-center -mt-3 py-2 px-2 rounded-xl bg-csmu text-white text-[11px] font-bold shadow-md border border-csmu-dark"
-        >
-          <Plus className="w-4 h-4" />
-          <span>我要上架</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
             setActiveView('wanted');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
@@ -2259,24 +2242,6 @@ export function App() {
         >
           <HelpCircle className="w-4 h-4" />
           <span>求購專區</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            if (!currentUser) {
-              setShowGoogleAuthModal(true);
-              return;
-            }
-            setActiveView('personal');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          className={`flex flex-col items-center justify-center py-1 gap-0.5 rounded-lg text-[11px] font-bold transition-colors ${
-            activeView === 'personal' ? 'text-csmu' : 'text-ink-muted'
-          }`}
-        >
-          <User className="w-4 h-4" />
-          <span>我的管理</span>
         </button>
       </nav>
 

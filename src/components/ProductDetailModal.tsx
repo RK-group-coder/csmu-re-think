@@ -1,26 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  X,
+  ArrowLeft,
   Heart,
   MapPin,
   ShieldAlert,
-  ShieldCheck,
   MessageSquare,
   Flag,
   Star,
-  BookOpen,
   Calendar,
-  Package,
   Edit3,
-  CheckCircle2,
-  Send,
   Sparkles,
-  UserCheck,
   ExternalLink,
 } from 'lucide-react';
 import { ListingStatus, Product, UserProfile } from '../types';
 import { formatPrice, formatDeptGrade, getExpiryStatus } from '../utils/helpers';
-import { CATEGORY_CONFIGS } from '../data/csmuData';
 import { BrandLoader } from './BrandLoader';
 
 interface ProductDetailModalProps {
@@ -104,7 +97,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   const isMyProduct = currentUser?.id === product.sellerId;
   const expiry = getExpiryStatus(product.expiryDate);
-  const categoryConfig = CATEGORY_CONFIGS.find((c) => c.id === product.category);
 
   // Seller's other active products
   const sellerOtherProducts = allProducts.filter(
@@ -132,52 +124,37 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4 overflow-y-auto">
-      <div className="bg-paper-card border-t sm:border border-paper-border rounded-t-2xl sm:rounded-xl max-w-5xl w-full h-[94dvh] sm:h-auto sm:max-h-[92vh] flex flex-col shadow-2xl overflow-hidden sm:my-auto">
-        {/* Top Bar */}
-        <div className="px-4 sm:px-5 py-3 sm:py-3.5 bg-paper border-b border-paper-border flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-ink-muted overflow-hidden">
-            <span className="px-2 py-0.5 rounded bg-csmu-light text-csmu font-semibold shrink-0">
-              {categoryConfig?.name || '其他'}
-            </span>
-            {product.category === 'textbook' && product.department && (
-              <>
-                <span>/</span>
-                <span className="truncate font-medium text-ink">
-                  {formatDeptGrade(product.department)}
-                </span>
-              </>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => onOpenReport('商品檢舉', product)}
-              className="px-2 sm:px-2.5 py-1.5 rounded text-xs font-medium text-ink-muted hover:text-terracotta hover:bg-terracotta-light/60 flex items-center gap-1 transition-colors"
-              title="檢舉違規商品"
-            >
-              <Flag className="w-3.5 h-3.5" />
-              <span>檢舉</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-paper-muted transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Scrollable Content Wrapper with Brand Logo Loader */}
-        <div className="relative flex-1 min-h-0 flex flex-col">
-          {isLoadingProduct && <BrandLoader overlay label="載入商品資訊..." />}
-
-          <div
-            ref={scrollBodyRef}
-            className="overflow-y-auto p-4 sm:p-6 space-y-6 sm:space-y-8 flex-1"
+    <div className="fixed inset-0 z-50 bg-paper flex flex-col overflow-hidden">
+      {/* Full-Page Top Navigation Bar */}
+      <header className="bg-paper-card/95 backdrop-blur-sm border-b border-paper-border shrink-0">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 -ml-1.5 rounded-lg text-ink hover:bg-paper-muted flex items-center gap-1.5 transition-colors"
+            aria-label="返回"
           >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenReport('商品檢舉', product)}
+            className="px-2.5 py-1.5 rounded text-xs font-medium text-ink-muted hover:text-terracotta hover:bg-terracotta-light/60 flex items-center gap-1 transition-colors"
+            title="檢舉違規商品"
+          >
+            <Flag className="w-3.5 h-3.5" />
+            <span>檢舉</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Scrollable Full-Page Content Wrapper with Brand Logo Loader */}
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        {isLoadingProduct && <BrandLoader overlay label="載入商品資訊..." />}
+
+        <div ref={scrollBodyRef} className="overflow-y-auto flex-1">
+          <div className="max-w-5xl mx-auto p-4 sm:p-6 pb-10 space-y-6 sm:space-y-8">
           {/* Seller Management Bar (Visible if currentUser is Seller) */}
           {isMyProduct && (
             <div className="p-4 rounded-lg bg-csmu-light/70 border border-csmu/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -313,22 +290,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   ))}
                 </div>
               )}
-
-              {/* Anti-Fraud Campus Safety Notice Box */}
-              <div className="p-3.5 rounded-lg bg-paper border border-paper-border space-y-1.5">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-ink">
-                  <ShieldAlert className="w-4 h-4 text-terracotta shrink-0" />
-                  <span>校園安全面交與防詐騙守則</span>
-                </div>
-                <ul className="text-xs text-ink-muted space-y-1 list-disc list-inside leading-relaxed">
-                  <li>
-                    <strong className="text-ink">請謹慎點擊外部點數卡或假賣貨便連結</strong>：本平台為校內無金流媒合，不需填寫銀行帳戶或實名認證。
-                  </li>
-                  <li>
-                    <strong className="text-ink">建議選擇校內公開場合面交</strong>：交易當下請務必現場檢查物品狀況與金額無誤，並留意周遭環境與自身安全，必要時建議結伴前往。
-                  </li>
-                </ul>
-              </div>
             </div>
 
             {/* Right Column: Detailed Info + Seller Card (7 cols) */}
@@ -505,6 +466,22 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   <Heart className={`w-4 h-4 ${product.likedByMe ? 'fill-current' : ''}`} />
                   <span>{product.likedByMe ? '已追蹤' : '收藏'} ({product.likes})</span>
                 </button>
+              </div>
+
+              {/* Anti-Fraud Campus Safety Notice Box (Placed below Chat Seller CTA) */}
+              <div className="p-3.5 rounded-lg bg-paper-card border border-paper-border space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-ink">
+                  <ShieldAlert className="w-4 h-4 text-terracotta shrink-0" />
+                  <span>校園安全面交與防詐騙守則</span>
+                </div>
+                <ul className="text-xs text-ink-muted space-y-1 list-disc list-inside leading-relaxed">
+                  <li>
+                    <strong className="text-ink">請謹慎點擊外部點數卡或假賣貨便連結</strong>：本平台為校內無金流媒合，不需填寫銀行帳戶或實名認證。
+                  </li>
+                  <li>
+                    <strong className="text-ink">建議選擇校內公開場合面交</strong>：交易當下請務必現場檢查物品狀況與金額無誤，並留意周遭環境與自身安全，必要時建議結伴前往。
+                  </li>
+                </ul>
               </div>
             </div>
           </div>
