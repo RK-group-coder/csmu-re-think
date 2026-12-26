@@ -54,6 +54,26 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     'reports' | 'users' | 'broadcast' | 'esg'
   >('reports');
 
+  // Double-confirmation modal state for sensitive admin actions
+  const [pendingAction, setPendingAction] = useState<
+    | {
+        type: 'status';
+        user: UserProfile;
+        nextStatus: '正常' | '警告中' | '已停權';
+        note: string;
+        reportId?: string;
+      }
+    | {
+        type: 'unlist';
+        productId: string;
+        productTitle: string;
+        sellerName: string;
+        sellerEmail?: string;
+        reportId?: string;
+      }
+    | null
+  >(null);
+
   // Broadcast form states
   const [tag, setTag] = useState<AnnouncementBanner['tag']>('全站廣播');
   const [title, setTitle] = useState('');
@@ -230,7 +250,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     {rep.productId && targetProduct && targetProduct.status !== '已下架' && (
                       <button
                         type="button"
-                        onClick={() => onForceUnlistProduct(rep.productId!, rep.id)}
+                        onClick={() => {
+                          const seller = users.find((u) => u.id === targetProduct.sellerId);
+                          setPendingAction({
+                            type: 'unlist',
+                            productId: rep.productId!,
+                            productTitle: targetProduct.title,
+                            sellerName: seller?.nickname || rep.reportedUserName,
+                            sellerEmail: seller?.email,
+                            reportId: rep.id,
+                          });
+                        }}
                         className="px-3 py-2 rounded-lg bg-terracotta hover:bg-terracotta-dark text-white text-xs font-bold flex items-center gap-1.5"
                       >
                         <PackageX className="w-4 h-4" />
@@ -240,14 +270,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
                     <button
                       type="button"
-                      onClick={() =>
-                        onUpdateUserAccountStatus(
-                          rep.reportedUserId,
-                          '警告中',
-                          `因「${rep.reason}」經管理員審核記予警告一次`,
-                          rep.id
-                        )
-                      }
+                      onClick={() => {
+                        const targetU = users.find((u) => u.id === rep.reportedUserId);
+                        if (!targetU) return;
+                        setPendingAction({
+                          type: 'status',
+                          user: targetU,
+                          nextStatus: '警告中',
+                          note: `因「${rep.reason}」經管理員審核記予警告一次`,
+                          reportId: rep.id,
+                        });
+                      }}
                       className="px-3 py-2 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold flex items-center gap-1.5"
                     >
                       <AlertTriangle className="w-4 h-4" />
@@ -256,14 +289,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
                     <button
                       type="button"
-                      onClick={() =>
-                        onUpdateUserAccountStatus(
-                          rep.reportedUserId,
-                          '已停權',
-                          `因嚴重違規「${rep.reason}」遭系統停權`,
-                          rep.id
-                        )
-                      }
+                      onClick={() => {
+                        const targetU = users.find((u) => u.id === rep.reportedUserId);
+                        if (!targetU) return;
+                        setPendingAction({
+                          type: 'status',
+                          user: targetU,
+                          nextStatus: '已停權',
+                          note: `因嚴重違規「${rep.reason}」遭系統停權`,
+                          reportId: rep.id,
+                        });
+                      }}
                       className="px-3 py-2 rounded-lg bg-red-800 hover:bg-red-900 text-white text-xs font-bold flex items-center gap-1.5"
                     >
                       <Ban className="w-4 h-4" />
@@ -324,30 +360,37 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                {(['正常', '警告中', '已停權'] as const).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() =>
-                      onUpdateUserAccountStatus(
-                        u.id,
-                        st,
-                        st === '正常'
-                          ? undefined
-                          : st === '警告中'
-                          ? '管理員手動標記守時/違規警告'
-                          : '違反平台安全規定已停權處分'
-                      )
-                    }
-                    className={`px-3 py-1.5 rounded text-xs font-bold border ${
-                      u.accountStatus === st
-                        ? 'bg-ink text-white border-ink'
-                        : 'bg-paper text-ink-muted border-paper-border hover:border-ink'
-                    }`}
-                  >
-                    設為「{st}」
-                  </button>
-                ))}
+                {(['正常', '警告中', '已停權'] as const).map((st) => {
+                  const isCurrent = u.accountStatus === st;
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={isCurrent}
+                      onClick={() => {
+                        if (isCurrent) return;
+                        setPendingAction({
+                          type: 'status',
+                          user: u,
+                          nextStatus: st,
+                          note:
+                            st === '正常'
+                              ? ''
+                              : st === '警告中'
+                              ? '管理員手動標記守時/違規警告'
+                              : '違反平台安全規定已停權處分',
+                        });
+                      }}
+                      className={`px-3 py-1.5 rounded text-xs font-bold border transition-colors ${
+                        isCurrent
+                          ? 'bg-ink text-white border-ink cursor-default'
+                          : 'bg-paper text-ink-muted border-paper-border hover:border-ink hover:text-ink'
+                      }`}
+                    >
+                      設為「{st}」
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -464,6 +507,147 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       )}
       {/* Tab 4: ESG Waste & Carbon Impact Estimation & Report */}
       {activeTab === 'esg' && <EsgImpactWorkbench products={products} />}
+
+      {/* Double-Confirmation Modal for Account Status / Force Unlist */}
+      {pendingAction && (
+        <div
+          className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setPendingAction(null)}
+        >
+          <div
+            className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5 border-b border-paper-border pb-3">
+              <AlertTriangle
+                className={`w-5 h-5 shrink-0 ${
+                  pendingAction.type === 'status' && pendingAction.nextStatus === '正常'
+                    ? 'text-csmu'
+                    : pendingAction.type === 'status' && pendingAction.nextStatus === '已停權'
+                    ? 'text-red-700'
+                    : 'text-amber-600'
+                }`}
+              />
+              <h3 className="text-base font-bold text-ink">
+                {pendingAction.type === 'unlist'
+                  ? '再次確認：強制下架違規商品'
+                  : `再次確認：將帳號設為「${pendingAction.nextStatus}」`}
+              </h3>
+            </div>
+
+            {pendingAction.type === 'unlist' ? (
+              <div className="space-y-2.5 text-xs text-ink-muted leading-relaxed">
+                <p>
+                  確定要強制下架商品 <strong className="text-ink">《{pendingAction.productTitle}》</strong> 嗎？
+                </p>
+                <div className="p-3 rounded-lg bg-paper border border-paper-border space-y-1">
+                  <p>
+                    賣家：<strong className="text-ink">{pendingAction.sellerName}</strong>
+                  </p>
+                  {pendingAction.sellerEmail && (
+                    <p>
+                      系統將自動寄出下架通知信至：
+                      <span className="font-mono text-ink"> {pendingAction.sellerEmail}</span>
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3 text-xs text-ink-muted leading-relaxed">
+                <div className="p-3 rounded-lg bg-paper border border-paper-border space-y-1">
+                  <p>
+                    對象帳號：<strong className="text-ink">{pendingAction.user.name}</strong>（
+                    <span className="font-mono">{pendingAction.user.email}</span>）
+                  </p>
+                  <p>
+                    狀態變更：
+                    <strong className="text-ink">{pendingAction.user.accountStatus}</strong> →{' '}
+                    <strong
+                      className={
+                        pendingAction.nextStatus === '正常'
+                          ? 'text-csmu'
+                          : pendingAction.nextStatus === '警告中'
+                          ? 'text-amber-700'
+                          : 'text-red-700'
+                      }
+                    >
+                      {pendingAction.nextStatus}
+                    </strong>
+                  </p>
+                </div>
+
+                {pendingAction.nextStatus !== '正常' && (
+                  <div className="space-y-1">
+                    <label className="block font-bold text-ink">處分／提醒事由（將寫入通知信）</label>
+                    <input
+                      type="text"
+                      value={pendingAction.note}
+                      onChange={(e) =>
+                        setPendingAction({ ...pendingAction, note: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-xs text-ink focus:outline-none focus:border-csmu"
+                    />
+                  </div>
+                )}
+
+                <ul className="list-disc pl-4 space-y-1 text-[11px] text-ink-muted">
+                  <li>
+                    系統將立即寄送正式 Email 通知至{' '}
+                    <span className="font-mono text-ink">{pendingAction.user.email}</span>
+                  </li>
+                  {pendingAction.nextStatus === '已停權' && (
+                    <li className="text-red-700 font-semibold">
+                      該帳號目前所有「上架中」商品將一併自動下架，並鎖定刊登／求購／私訊權限。
+                    </li>
+                  )}
+                  {pendingAction.nextStatus === '正常' && (
+                    <li className="text-csmu font-semibold">
+                      該帳號將立即恢復正常使用權限，並收到「帳號已恢復正常」通知信。
+                    </li>
+                  )}
+                </ul>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-paper-border">
+              <button
+                type="button"
+                onClick={() => setPendingAction(null)}
+                className="px-4 py-2 rounded-lg border border-paper-border text-xs font-semibold text-ink-muted hover:text-ink"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (pendingAction.type === 'unlist') {
+                    onForceUnlistProduct(pendingAction.productId, pendingAction.reportId);
+                  } else {
+                    onUpdateUserAccountStatus(
+                      pendingAction.user.id,
+                      pendingAction.nextStatus,
+                      pendingAction.nextStatus === '正常'
+                        ? undefined
+                        : pendingAction.note.trim() || undefined,
+                      pendingAction.reportId
+                    );
+                  }
+                  setPendingAction(null);
+                }}
+                className={`px-4 py-2 rounded-lg text-white text-xs font-bold transition-colors ${
+                  pendingAction.type === 'status' && pendingAction.nextStatus === '正常'
+                    ? 'bg-csmu hover:bg-csmu-dark'
+                    : pendingAction.type === 'status' && pendingAction.nextStatus === '已停權'
+                    ? 'bg-red-800 hover:bg-red-900'
+                    : 'bg-terracotta hover:bg-terracotta-dark'
+                }`}
+              >
+                確認執行並寄送通知
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

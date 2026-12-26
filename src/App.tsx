@@ -1228,7 +1228,7 @@ export function App() {
                 const itemTitle = targetProduct?.title || report?.productTitle || '違規商品';
                 const reasonText = report?.reason || '違反平台刊登規範';
                 const subject = `【大慶拾物所】您的商品《${itemTitle}》已被管理員強制下架`;
-                const bodyText = `您好 ${seller?.nickname || ''}：\n\n您於大慶拾物所刊登的商品《${itemTitle}》因「${reasonText}」已由管理員強制下架。如有疑問請與拾物者平台管理團隊聯繫。\n\n大慶拾物所（拾物者）`;
+                const bodyText = `您好 ${seller?.nickname || ''}：\n\n您於大慶拾物所刊登的商品《${itemTitle}》因「${reasonText}」已由管理員強制下架。如有疑問請與大慶拾物所管理團隊聯繫（contact@pickertw.com）。\n\n大慶拾物所\nhttps://daqing.pickertw.com`;
                 const log: EmailNotificationLog = {
                   id: `mail-${Date.now()}`,
                   toEmail: targetEmail,
@@ -1249,6 +1249,7 @@ export function App() {
             }}
             onUpdateUserAccountStatus={(userId, status, warningNote, reportId) => {
               const targetUser = users.find((u) => u.id === userId);
+              const previousStatus = targetUser?.accountStatus;
               setUsers((prev) =>
                 prev.map((u) =>
                   u.id === userId
@@ -1286,9 +1287,9 @@ export function App() {
                   : '【大慶拾物所】帳號違規警告通知';
                 const bodyText = `您好 ${targetUser.nickname}：\n\n您的帳號狀態已被管理員調整為「${status}」。\n事由說明：${warningNote || '違反平台使用規範或交易守時規定'}\n\n${
                   isSuspended
-                    ? '停權期間將無法刊登商品、發布求購或使用私訊功能，您目前上架中的商品亦已自動下架。如有申訴需求請聯繫拾物者平台管理團隊。'
+                    ? '停權期間將無法刊登商品、發布求購或使用私訊功能，您目前上架中的商品亦已自動下架。如有申訴需求請聯繫大慶拾物所管理團隊（contact@pickertw.com）。'
                     : '請留意平台交易規範與面交守時約定，累犯將可能面臨停權處分。'
-                }\n\n大慶拾物所（拾物者）`;
+                }\n\n大慶拾物所\nhttps://daqing.pickertw.com`;
 
                 const log: EmailNotificationLog = {
                   id: `mail-${Date.now()}`,
@@ -1313,6 +1314,35 @@ export function App() {
                     : '';
                 showToast(
                   `✓ 已將該帳號更新為「${status}」${unlistNote}，並寄送通知信至 ${targetUser.email}！`
+                );
+              } else if (
+                targetUser?.email &&
+                status === '正常' &&
+                previousStatus &&
+                previousStatus !== '正常'
+              ) {
+                const subject = '【大慶拾物所】帳號狀態已恢復正常通知';
+                const bodyText = `您好 ${targetUser.nickname}：\n\n您的帳號狀態已由管理員從「${previousStatus}」恢復為「正常」，目前您已可正常使用大慶拾物所的刊登商品、求購與站內私訊功能。\n\n感謝您的配合，請持續遵守校園面交與交易規範！\n\n大慶拾物所\nhttps://daqing.pickertw.com`;
+
+                const log: EmailNotificationLog = {
+                  id: `mail-${Date.now()}`,
+                  toEmail: targetUser.email,
+                  subject,
+                  keyword: '帳號恢復正常通知',
+                  productId: reportId || '',
+                  productTitle: `由「${previousStatus}」恢復為「正常」`,
+                  productPrice: 0,
+                  sentAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+                  read: false,
+                };
+                setEmailLogs((prev) => [log, ...prev]);
+                void dispatchNotificationEmail({
+                  to: targetUser.email,
+                  subject,
+                  bodyText,
+                });
+                showToast(
+                  `✓ 已將該帳號恢復為「正常」，並寄送恢復通知信至 ${targetUser.email}！`
                 );
               } else {
                 showToast(`✓ 已將該帳號狀態更新為「${status}」`);
@@ -2032,7 +2062,7 @@ export function App() {
               void dispatchNotificationEmail({
                 to: targetEmail,
                 subject: newEmailLog.subject,
-                bodyText: `您好 ${post.requesterName}：\n\n${currentUser.nickname} 在求購專區回應了您的需求《${post.title}》（${post.budgetText}）：\n\n「${respondText}」\n\n請登入大慶拾物所查看站內私訊！`,
+                bodyText: `您好 ${post.requesterName}：\n\n${currentUser.nickname} 在求購專區回應了您的需求《${post.title}》（${post.budgetText}）：\n\n「${respondText}」\n\n請登入大慶拾物所查看站內私訊！\n\n大慶拾物所\nhttps://daqing.pickertw.com`,
               });
 
               showToast(
