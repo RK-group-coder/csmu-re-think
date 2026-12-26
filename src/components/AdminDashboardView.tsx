@@ -336,7 +336,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-bold text-ink">{u.name}</span>
                     <span className="text-xs font-mono text-ink-muted">
-                      ({u.email}｜{u.studentIdMasked})
+                      ({u.email})
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded text-[11px] font-bold ${

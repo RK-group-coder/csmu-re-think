@@ -453,6 +453,16 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   </div>
                 )}
 
+                {/* Description */}
+                <div className="space-y-1.5 pt-1">
+                  <h4 className="text-xs font-bold text-ink-muted uppercase tracking-wider">
+                    商品詳細說明
+                  </h4>
+                  <p className="text-sm text-ink leading-relaxed whitespace-pre-line bg-paper p-3.5 rounded-lg border border-paper-border">
+                    {product.description}
+                  </p>
+                </div>
+
                 {/* Preferred Meetup Locations */}
                 <div className="space-y-1.5">
                   <span className="text-xs font-semibold text-ink-muted flex items-center gap-1">
@@ -469,16 +479,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       </span>
                     ))}
                   </div>
-                </div>
-
-                {/* Description */}
-                <div className="space-y-1.5 pt-1">
-                  <h4 className="text-xs font-bold text-ink-muted uppercase tracking-wider">
-                    商品詳細說明
-                  </h4>
-                  <p className="text-sm text-ink leading-relaxed whitespace-pre-line bg-paper p-3.5 rounded-lg border border-paper-border">
-                    {product.description}
-                  </p>
                 </div>
               </div>
 
@@ -500,7 +500,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   >
                     <MessageSquare className="w-4 h-4" />
                     <span>
-                      {isMyProduct ? '查看此商品的買家私訊紀錄' : '一鍵私訊賣家相談'}
+                      {isMyProduct ? '查看買家私訊紀錄' : '聯絡賣家'}
                     </span>
                   </button>
                 )}
@@ -588,10 +588,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenSellerProfile(seller.id)}
-                  className="text-xs font-semibold text-csmu hover:underline flex items-center gap-1"
+                  className="text-xs font-semibold text-csmu hover:underline flex items-center gap-1 whitespace-nowrap"
                 >
-                  <span>瀏覽賣家完整個人檔案與歷史評語</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>瀏覽賣家個人檔案</span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                 </button>
               </div>
             </div>

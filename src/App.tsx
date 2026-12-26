@@ -61,6 +61,7 @@ import {
   X,
   Package,
   Heart,
+  Menu,
 } from 'lucide-react';
 import {
   AnnouncementBanner,
@@ -582,7 +583,10 @@ export function App() {
   const [showListingModal, setShowListingModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [showChatModal, setShowChatModal] = useState(false);
-  const [activeChatThreadId, setActiveChatThreadId] = useState<string | null>('chat-1');
+  const [activeChatThreadId, setActiveChatThreadId] = useState<string | null>(null);
+  const [chatInitialView, setChatInitialView] = useState<'list' | 'room'>('list');
+  const [chatReturnProduct, setChatReturnProduct] = useState<Product | null>(null);
+  const [pendingInquiryProduct, setPendingInquiryProduct] = useState<Product | null>(null);
   const [inspectedUserId, setInspectedUserId] = useState<string | null>(null);
   const [legalDocType, setLegalDocType] = useState<LegalDocType | null>(null);
   const [showMissionModal, setShowMissionModal] = useState(false);
@@ -914,14 +918,6 @@ export function App() {
     if (!ensureNotSuspended('發起私訊')) return;
 
     const partnerId = product.sellerId;
-    const autoInquiryText = `您好！我對您刊登的《${product.title}》（${formatPrice(product.price)}）有興趣，請問目前商品還在嗎？`;
-    const autoInquiryMsg = {
-      id: `m-${Date.now()}`,
-      senderId: currentUser.id,
-      text: autoInquiryText,
-      imageUrl: product.images[0],
-      timestamp: '剛剛',
-    };
 
     const existing = chats.find((t) => {
       const involvesMe = t.buyerId === currentUser.id || t.sellerId === currentUser.id;
@@ -931,18 +927,11 @@ export function App() {
     });
 
     if (existing) {
-      const lastMsg = existing.messages[existing.messages.length - 1];
-      const alreadySentSame = lastMsg && lastMsg.text === autoInquiryText;
-
       setChats((prev) => {
         const updated: ChatThread = {
           ...existing,
           productId: product.id,
-          updatedAt: '剛剛',
           unreadCount: 0,
-          messages: alreadySentSame
-            ? existing.messages
-            : [...existing.messages, autoInquiryMsg],
         };
         return [updated, ...prev.filter((t) => t.id !== existing.id)];
       });
@@ -955,12 +944,17 @@ export function App() {
         sellerId: partnerId,
         updatedAt: '剛剛',
         unreadCount: 0,
-        messages: [autoInquiryMsg],
+        messages: [],
       };
       setChats((prev) => [newThread, ...prev]);
       setActiveChatThreadId(newThread.id);
     }
 
+    setChatInitialView('room');
+    setChatReturnProduct(product);
+    setPendingInquiryProduct(
+      product.sellerId !== currentUser.id ? product : null
+    );
     setSelectedProduct(null);
     setShowChatModal(true);
   };
@@ -974,27 +968,27 @@ export function App() {
     if (!ensureNotSuspended('傳送私訊')) return;
     const risk = detectExternalLinkOrRisk(text);
 
-    setChats((prev) =>
-      prev.map((t) => {
-        if (t.id !== threadId) return t;
-        return {
-          ...t,
-          updatedAt: '剛剛',
-          unreadCount: 0,
-          messages: [
-            ...t.messages,
-            {
-              id: `m-${Date.now()}`,
-              senderId: currentUser.id,
-              text,
-              imageUrl,
-              timestamp: '剛剛',
-              hasExternalLinkWarning: risk.hasUrl || risk.hasScamKeyword,
-            },
-          ],
-        };
-      })
-    );
+    setChats((prev) => {
+      const target = prev.find((t) => t.id === threadId);
+      if (!target) return prev;
+      const updated: ChatThread = {
+        ...target,
+        updatedAt: '剛剛',
+        unreadCount: 0,
+        messages: [
+          ...target.messages,
+          {
+            id: `m-${Date.now()}`,
+            senderId: currentUser.id,
+            text,
+            imageUrl,
+            timestamp: '剛剛',
+            hasExternalLinkWarning: risk.hasUrl || risk.hasScamKeyword,
+          },
+        ],
+      };
+      return [updated, ...prev.filter((t) => t.id !== threadId)];
+    });
   };
 
   const handleSubmitReview = (
@@ -1060,11 +1054,11 @@ export function App() {
       productId: product?.id,
       productTitle: product?.title || '站內私訊對話檢舉',
       reportedUserId: sellerObj.id,
-      reportedUserName: `${sellerObj.name} (${sellerObj.studentIdMasked})`,
-      reporterName: currentUser ? `${currentUser.name}` : '匿名同學',
+      reportedUserName: sellerObj.nickname,
+      reporterName: currentUser ? currentUser.nickname : '匿名同學',
       reason,
       description,
-      createdAt: '2026-11-10 剛剛',
+      createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
       status: '待審核',
     };
 
@@ -1377,47 +1371,49 @@ export function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-paper text-ink pb-16 md:pb-0">
-      {/* Persistent Anti-Scam & Campus Identity Top Strip */}
-      <div className="bg-ink text-paper-card text-[11px] sm:text-xs py-1.5 sm:py-2 px-3 sm:px-4 border-b border-stone-800">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <span className="px-1.5 sm:px-2 py-0.5 rounded bg-terracotta text-white font-bold text-[10px] sm:text-[11px] shrink-0">
-              防詐
-            </span>
-            <span className="text-stone-200 truncate">
-              <span className="sm:hidden">請謹慎點擊外部連結・建議校內地點交易</span>
-              <span className="hidden sm:inline">
-                請謹慎點擊外部點數卡或假賣貨便實名認證連結！建議選擇校內地點交易。
+      {/* Sticky Top Wrapper: Anti-Scam Strip + Main Header */}
+      <div className="sticky top-0 z-30">
+        {/* Persistent Anti-Scam & Campus Identity Top Strip */}
+        <div className="bg-ink text-paper-card text-[11px] sm:text-xs py-1.5 sm:py-2 px-3 sm:px-4 border-b border-stone-800">
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+              <span className="px-1.5 sm:px-2 py-0.5 rounded bg-terracotta text-white font-bold text-[10px] sm:text-[11px] shrink-0">
+                防詐
               </span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setLegalDocType('antifraud')}
-              className="underline text-amber-300 hover:text-amber-200 font-semibold shrink-0"
-            >
-              防詐騙宣導
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Suspended Account Notice Banner */}
-      {isCurrentUserSuspended && (
-        <div className="bg-red-800 text-white text-xs py-2 px-3 sm:px-4 border-b border-red-900">
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 font-bold">
-              <span>⛔ 您的帳號目前已遭停權</span>
-              <span className="font-normal text-red-100">
-                停權期間無法刊登商品、發布求購或使用私訊功能。
-                {currentUser?.warningNote ? `（事由：${currentUser.warningNote}）` : ''}
+              <span className="text-stone-200 truncate">
+                <span className="sm:hidden">請謹慎點擊外部連結・建議校內地點交易</span>
+                <span className="hidden sm:inline">
+                  請謹慎點擊外部點數卡或假賣貨便實名認證連結！建議選擇校內地點交易。
+                </span>
               </span>
+              <button
+                type="button"
+                onClick={() => setLegalDocType('antifraud')}
+                className="underline text-amber-300 hover:text-amber-200 font-semibold shrink-0"
+              >
+                防詐騙宣導
+              </button>
             </div>
           </div>
         </div>
-      )}
 
-      {/* Main Sticky Header */}
-      <header className="sticky top-0 z-30 bg-paper-card/95 backdrop-blur-sm border-b border-paper-border shadow-subtle">
+        {/* Suspended Account Notice Banner */}
+        {isCurrentUserSuspended && (
+          <div className="bg-red-800 text-white text-xs py-2 px-3 sm:px-4 border-b border-red-900">
+            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-bold">
+                <span>⛔ 您的帳號目前已遭停權</span>
+                <span className="font-normal text-red-100">
+                  停權期間無法刊登商品、發布求購或使用私訊功能。
+                  {currentUser?.warningNote ? `（事由：${currentUser.warningNote}）` : ''}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Main Sticky Header */}
+        <header className="bg-paper-card/95 backdrop-blur-sm border-b border-paper-border shadow-subtle">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-4">
           {/* Brand Logo */}
           <div
@@ -1504,6 +1500,10 @@ export function App() {
                   setShowGoogleAuthModal(true);
                   return;
                 }
+                setChatInitialView('list');
+                setChatReturnProduct(null);
+                setPendingInquiryProduct(null);
+                setActiveChatThreadId(null);
                 setShowChatModal(true);
               }}
               className="relative p-2 rounded-lg border border-paper-border bg-paper hover:border-csmu text-ink transition-colors"
@@ -1517,27 +1517,17 @@ export function App() {
               )}
             </button>
 
-            {/* User Avatar & Dropdown Menu */}
+            {/* Menu Drawer Button */}
             <div className="relative">
               {currentUser ? (
                 <button
                   type="button"
                   onClick={() => setShowAvatarMenu(!showAvatarMenu)}
-                  className={`${
-                    currentUser.avatar ? 'p-0 w-8 h-8 overflow-hidden' : 'p-2'
-                  } rounded-full border border-paper-border bg-paper hover:border-csmu text-ink hover:text-csmu transition-colors flex items-center justify-center`}
-                  title={`${currentUser.name}（${currentUser.isGoogleVerified ? 'Google 已驗證' : '未驗證買家'}）`}
-                  aria-label="個人帳號選單"
+                  className="p-2 rounded-lg border border-paper-border bg-paper hover:border-csmu text-ink hover:text-csmu transition-colors flex items-center justify-center"
+                  title="開啟功能選單"
+                  aria-label="開啟功能選單"
                 >
-                  {currentUser.avatar ? (
-                    <img
-                      src={currentUser.avatar}
-                      alt={currentUser.nickname}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <User className="w-4 h-4" />
-                  )}
+                  <Menu className="w-4 h-4" />
                 </button>
               ) : (
                 <button
@@ -1554,6 +1544,7 @@ export function App() {
           </div>
         </div>
       </header>
+      </div>
 
       {/* Right-Side Slide-Over User Drawer */}
       {currentUser && (
@@ -1580,18 +1571,31 @@ export function App() {
             <div>
               {/* Drawer Header */}
               <div className="px-5 py-4 border-b border-paper-border flex items-start justify-between gap-3 bg-paper">
-                <div className="min-w-0">
-                  <p className="font-bold text-base text-ink truncate">
-                    {currentUser.nickname}
-                  </p>
-                  {currentUser.department && (
-                    <p className="text-xs text-csmu font-medium mt-0.5 truncate">
-                      {formatDeptGrade(currentUser.department)}
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-11 h-11 rounded-full overflow-hidden border border-paper-border bg-paper-muted flex items-center justify-center shrink-0">
+                    {currentUser.avatar ? (
+                      <img
+                        src={currentUser.avatar}
+                        alt={currentUser.nickname}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <User className="w-5 h-5 text-ink-faint" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-bold text-base text-ink truncate">
+                      {currentUser.nickname}
                     </p>
-                  )}
-                  <p className="font-mono text-ink-muted text-[11px] mt-0.5 truncate">
-                    {currentUser.email}
-                  </p>
+                    {currentUser.department && (
+                      <p className="text-xs text-csmu font-medium mt-0.5 truncate">
+                        {formatDeptGrade(currentUser.department)}
+                      </p>
+                    )}
+                    <p className="font-mono text-ink-muted text-[11px] mt-0.5 truncate">
+                      {currentUser.email}
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -2078,6 +2082,9 @@ export function App() {
               showToast(
                 `✓ 已向「${post.requesterName}」開啟私訊並發送電子信箱通知（${targetEmail}）！`
               );
+              setChatInitialView('room');
+              setChatReturnProduct(null);
+              setPendingInquiryProduct(null);
               setShowChatModal(true);
             }}
             onMarkWantedFulfilled={(postId) => {
@@ -2320,8 +2327,36 @@ export function App() {
           currentUser={currentUser}
           allProducts={products}
           allUsers={users}
-          onSelectThread={setActiveChatThreadId}
-          onClose={() => setShowChatModal(false)}
+          initialView={chatInitialView}
+          returnProduct={chatReturnProduct}
+          pendingInquiryProduct={pendingInquiryProduct}
+          onDismissPendingInquiry={() => setPendingInquiryProduct(null)}
+          onSelectThread={(tid) => {
+            setActiveChatThreadId(tid);
+            setChats((prev) =>
+              prev.map((t) =>
+                t.id === tid && t.unreadCount > 0 ? { ...t, unreadCount: 0 } : t
+              )
+            );
+          }}
+          onReturnToProduct={() => {
+            const backProd = chatReturnProduct;
+            setShowChatModal(false);
+            setPendingInquiryProduct(null);
+            setChatReturnProduct(null);
+            if (backProd) {
+              setSelectedProduct(backProd);
+            }
+          }}
+          onClose={() => {
+            const backProd = chatReturnProduct;
+            setShowChatModal(false);
+            setPendingInquiryProduct(null);
+            setChatReturnProduct(null);
+            if (backProd) {
+              setSelectedProduct(backProd);
+            }
+          }}
           onSendMessage={handleSendMessage}
           onChangeProductStatus={handleChangeProductStatus}
           onOpenProductDetail={(prod) => {

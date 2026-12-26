@@ -99,7 +99,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
           {/* Formal Document Header */}
           <header className="border-b-2 border-black pb-5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-neutral-600">
-              <span>拾物者（SHIWUZHE）獨立營運平台正式規範文件</span>
+              <span>拾物者（The Picker）獨立營運平台正式規範文件</span>
               <span>文件編號：{currentMeta.docCode}</span>
             </div>
             <h2 className="font-serif text-xl sm:text-2xl font-bold text-black tracking-tight">
@@ -607,7 +607,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
 
           {/* Formal Document Footer */}
           <footer className="pt-4 border-t border-neutral-300 flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-600">
-            <span>營運單位：拾物者（SHIWUZHE）｜獨立營運非各大學官方網站</span>
+            <span>營運單位：拾物者（The Picker）｜獨立營運非各大學官方網站</span>
             <span className="font-mono">最後更新：2026-12-22</span>
           </footer>
         </div>

@@ -399,7 +399,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
             )}
             {reportedUser && (
               <p className="text-ink-muted">
-                檢舉對象：{reportedUser.name} ({reportedUser.studentIdMasked})
+                檢舉對象：{reportedUser.nickname}
               </p>
             )}
           </div>

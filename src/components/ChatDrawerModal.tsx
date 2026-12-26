@@ -24,6 +24,11 @@ interface ChatDrawerModalProps {
   currentUser: UserProfile;
   allProducts: Product[];
   allUsers: UserProfile[];
+  initialView?: 'list' | 'room';
+  returnProduct?: Product | null;
+  pendingInquiryProduct?: Product | null;
+  onDismissPendingInquiry?: () => void;
+  onReturnToProduct?: () => void;
   onSelectThread: (threadId: string) => void;
   onClose: () => void;
   onSendMessage: (threadId: string, text: string, imageUrl?: string) => void;
@@ -47,6 +52,11 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
   currentUser,
   allProducts,
   allUsers,
+  initialView = 'list',
+  returnProduct,
+  pendingInquiryProduct,
+  onDismissPendingInquiry,
+  onReturnToProduct,
   onSelectThread,
   onClose,
   onSendMessage,
@@ -56,12 +66,18 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
   onOpenReportModal,
 }) => {
   const [inputText, setInputText] = useState('');
-  // On mobile, allow toggling between thread list and active chat view
-  const [mobileShowList, setMobileShowList] = useState(false);
+  // On mobile, start on list when opened from header icon; start in room when opened from product/wanted
+  const [mobileShowList, setMobileShowList] = useState(initialView === 'list');
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
 
-  const activeThread =
-    threads.find((t) => t.id === activeThreadId) || threads[0] || null;
+  // Sort threads so unread messages automatically float to the top
+  const sortedThreads = [...threads].sort(
+    (a, b) => (b.unreadCount > 0 ? 1 : 0) - (a.unreadCount > 0 ? 1 : 0)
+  );
+
+  const activeThread = activeThreadId
+    ? threads.find((t) => t.id === activeThreadId) || null
+    : null;
 
   const scrollToLatestMessage = (smooth = false) => {
     const el = messagesContainerRef.current;
@@ -131,7 +147,16 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
         {/* Top Bar */}
         <div className="px-4 sm:px-5 py-3 bg-paper border-b border-paper-border flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            {!mobileShowList && (
+            {returnProduct && !mobileShowList ? (
+              <button
+                type="button"
+                onClick={() => onReturnToProduct?.()}
+                className="px-2 py-1 rounded border border-paper-border bg-paper-card text-xs font-bold text-ink hover:border-csmu flex items-center gap-1 shrink-0 transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>返回商品頁</span>
+              </button>
+            ) : !mobileShowList ? (
               <button
                 type="button"
                 onClick={() => setMobileShowList(true)}
@@ -140,7 +165,7 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>列表 ({threads.length})</span>
               </button>
-            )}
+            ) : null}
             <MessageSquare className="w-4 h-4 text-csmu shrink-0 hidden sm:block" />
             <h2 className="text-sm sm:text-base font-bold text-ink truncate">
               站內訊專區
@@ -181,12 +206,13 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
               </div>
             ) : (
               <div className="divide-y divide-paper-border">
-                {threads.map((t) => {
+                {sortedThreads.map((t) => {
                   const otherId =
                     t.buyerId === currentUser.id ? t.sellerId : t.buyerId;
                   const otherUser = allUsers.find((u) => u.id === otherId);
                   const lastMsg = t.messages[t.messages.length - 1];
                   const isSelected = activeThread?.id === t.id;
+                  const hasUnread = t.unreadCount > 0;
 
                   return (
                     <button
@@ -229,10 +255,20 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                           </p>
                         )}
 
-                        <p className="text-xs text-ink-muted truncate">
+                        <p
+                          className={`text-xs truncate ${
+                            hasUnread ? 'font-bold text-ink' : 'text-ink-muted'
+                          }`}
+                        >
                           {lastMsg?.text || '點擊開始對話'}
                         </p>
                       </div>
+                      {hasUnread && (
+                        <span
+                          className="w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-red-100 shrink-0"
+                          title={`${t.unreadCount} 則未讀訊息`}
+                        />
+                      )}
                     </button>
                   );
                 })}
@@ -339,6 +375,13 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                   ref={messagesContainerRef}
                   className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 bg-paper/40"
                 >
+                  {activeThread.messages.length === 0 && (
+                    <div className="h-full flex items-center justify-center text-center px-4">
+                      <p className="text-xs text-ink-faint">
+                        尚未傳送訊息，可點擊下方「直接詢問此商品」或自由輸入想詢問的內容。
+                      </p>
+                    </div>
+                  )}
                   {activeThread.messages.map((msg) => {
                     const isMine = msg.senderId === currentUser.id;
                     const riskCheck = detectExternalLinkOrRisk(msg.text);
@@ -404,6 +447,55 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                     );
                   })}
                 </div>
+
+                {/* Optional One-Click Product Inquiry Card (Only sent when user clicks button) */}
+                {pendingInquiryProduct &&
+                  pendingInquiryProduct.sellerId === partnerUser.id && (
+                    <div className="px-3 py-2.5 bg-csmu-light/50 border-t border-csmu/25 flex items-center justify-between gap-2.5 shrink-0">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {pendingInquiryProduct.images[0] && (
+                          <img
+                            src={pendingInquiryProduct.images[0]}
+                            alt={pendingInquiryProduct.title}
+                            className="w-10 h-10 rounded object-cover border border-paper-border shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-ink truncate">
+                            {pendingInquiryProduct.title}
+                          </p>
+                          <p className="text-[11px] font-mono font-bold text-terracotta-dark">
+                            {formatPrice(pendingInquiryProduct.price)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const inquiryText = `您好！我對您刊登的《${pendingInquiryProduct.title}》（${formatPrice(pendingInquiryProduct.price)}）有興趣，請問目前商品還在嗎？`;
+                            onSendMessage(
+                              activeThread.id,
+                              inquiryText,
+                              pendingInquiryProduct.images[0]
+                            );
+                            onDismissPendingInquiry?.();
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs font-bold whitespace-nowrap transition-colors shadow-sm"
+                        >
+                          直接詢問此商品
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDismissPendingInquiry?.()}
+                          aria-label="關閉商品詢問卡片"
+                          className="p-1 rounded text-ink-muted hover:text-ink hover:bg-paper-muted transition-colors"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                 {/* Preset Quick Phrases Bar (預設常用語句) */}
                 <div className="px-3 py-2 bg-paper border-t border-paper-border flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
