@@ -277,24 +277,30 @@ export const announcementToRow = (a: AnnouncementBanner): RowRecord => ({
   id: a.id,
   tag: a.tag,
   title: a.title,
-  summary: a.summary,
+  summary: a.imageUrl ? a.imageUrl : a.summary,
   meta_info: a.metaInfo,
-  cta_label: a.ctaLabel,
-  action_type: a.actionType,
+  cta_label: a.imageUrl ? a.linkUrl || '' : a.ctaLabel,
+  action_type: a.imageUrl ? 'image_banner' : a.actionType,
   theme: a.theme,
   updated_at: new Date().toISOString(),
 });
 
-export const rowToAnnouncement = (r: RowRecord): AnnouncementBanner => ({
-  id: String(r.id),
-  tag: (r.tag as AnnouncementBanner['tag']) || '全站廣播',
-  title: String(r.title ?? ''),
-  summary: String(r.summary ?? ''),
-  metaInfo: String(r.meta_info ?? ''),
-  ctaLabel: String(r.cta_label ?? ''),
-  actionType: (r.action_type as AnnouncementBanner['actionType']) || 'open_safety_modal',
-  theme: (r.theme as AnnouncementBanner['theme']) || 'forest',
-});
+export const rowToAnnouncement = (r: RowRecord): AnnouncementBanner => {
+  const actionType = (r.action_type as AnnouncementBanner['actionType']) || 'open_safety_modal';
+  const isImageBanner = actionType === 'image_banner';
+  return {
+    id: String(r.id),
+    tag: (r.tag as AnnouncementBanner['tag']) || '全站廣播',
+    title: String(r.title ?? ''),
+    summary: String(r.summary ?? ''),
+    metaInfo: String(r.meta_info ?? ''),
+    ctaLabel: String(r.cta_label ?? ''),
+    actionType,
+    theme: (r.theme as AnnouncementBanner['theme']) || 'forest',
+    imageUrl: isImageBanner ? String(r.summary ?? '') : undefined,
+    linkUrl: isImageBanner && r.cta_label ? String(r.cta_label) : undefined,
+  };
+};
 
 // ==================== Table Fetch / Seed / Diff Sync ====================
 

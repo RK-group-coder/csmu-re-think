@@ -637,14 +637,19 @@ export function App() {
     return true;
   };
 
-  // Auto-advance announcement carousel every 7s
+  const imageBanners = useMemo(
+    () => announcements.filter((a) => Boolean(a.imageUrl)),
+    [announcements]
+  );
+
+  // Auto-advance 16:9 image banner carousel every 6s
   useEffect(() => {
-    if (announcements.length <= 1) return;
+    if (imageBanners.length <= 1) return;
     const timer = setInterval(() => {
-      setBannerIdx((prev) => (prev + 1) % announcements.length);
-    }, 7000);
+      setBannerIdx((prev) => (prev + 1) % imageBanners.length);
+    }, 6000);
     return () => clearInterval(timer);
-  }, [announcements.length]);
+  }, [imageBanners.length]);
 
   // Keep selectedProduct synced when products update
   const liveSelectedProduct = useMemo(
@@ -1120,7 +1125,10 @@ export function App() {
     }
   };
 
-  const currentBanner = announcements[bannerIdx] || announcements[0];
+  const currentBanner =
+    imageBanners.length > 0
+      ? imageBanners[bannerIdx % imageBanners.length]
+      : null;
 
   const activeFilterCount = [
     selectedCategory !== 'all',
@@ -1716,91 +1724,49 @@ export function App() {
         {/* ==================== VIEW 1: HOME (首頁) ==================== */}
         {activeView === 'home' && (
           <>
-            {/* 1. Carousel Announcement Banner (輪播公告欄：校園活動、公益二手書募集、平台防詐提醒) */}
-            {currentBanner && (
-              <section className="relative rounded-xl overflow-hidden border border-paper-border shadow-card">
-                <div
-                  className={`p-4 sm:p-8 transition-colors ${
-                    currentBanner.theme === 'forest'
-                      ? 'bg-[#174939] text-white'
-                      : currentBanner.theme === 'amber'
-                      ? 'bg-[#6E3B1E] text-white'
-                      : 'bg-[#232624] text-white'
-                  }`}
-                >
-                  <div className="max-w-3xl space-y-2 sm:space-y-3">
-                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                      <span className="px-2 py-0.5 rounded bg-white/15 text-amber-200 text-[11px] sm:text-xs font-bold tracking-wide">
-                        {currentBanner.tag}
-                      </span>
-                      <span className="text-[11px] sm:text-xs font-mono text-stone-300 truncate max-w-full">
-                        {currentBanner.metaInfo}
-                      </span>
-                    </div>
-
-                    <h2 className="font-serif text-base sm:text-2xl font-bold leading-snug">
-                      {currentBanner.title}
-                    </h2>
-
-                    <p className="text-xs sm:text-sm text-stone-200 leading-relaxed line-clamp-2 sm:line-clamp-none">
-                      {currentBanner.summary}
-                    </p>
-
-                    <div className="pt-1.5 sm:pt-2 flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleBannerAction(currentBanner)}
-                        className="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-white text-ink hover:bg-amber-100 text-xs font-bold transition-colors shadow-sm shrink-0"
-                      >
-                        {currentBanner.ctaLabel} →
-                      </button>
-
-                      {/* Carousel Dots & Prev/Next Controls */}
-                      <div className="flex items-center gap-1 sm:gap-1.5 ml-auto">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setBannerIdx(
-                              (prev) =>
-                                (prev - 1 + announcements.length) %
-                                announcements.length
-                            )
-                          }
-                          className="p-1 sm:p-1.5 rounded bg-white/10 hover:bg-white/20 text-white"
-                          title="上一則公告"
-                        >
-                          <ChevronLeft className="w-4 h-4" />
-                        </button>
-                        {announcements.map((ann, idx) => (
-                          <button
-                            key={ann.id}
-                            type="button"
-                            onClick={() => setBannerIdx(idx)}
-                            className={`transition-all ${
-                              bannerIdx === idx
-                                ? 'bg-white text-ink font-bold px-2 py-0.5 sm:py-1 rounded text-[11px]'
-                                : 'bg-white/20 text-stone-300 hover:bg-white/30 w-2 h-2 sm:w-auto sm:h-auto sm:px-2 sm:py-1 rounded-full sm:rounded text-[11px]'
-                            }`}
-                          >
-                            <span className={bannerIdx === idx ? 'inline' : 'hidden sm:inline'}>
-                              {ann.tag}
-                            </span>
-                          </button>
-                        ))}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setBannerIdx((prev) => (prev + 1) % announcements.length)
-                          }
-                          className="p-1 sm:p-1.5 rounded bg-white/10 hover:bg-white/20 text-white"
-                          title="下一則公告"
-                        >
-                          <ChevronRight className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+            {/* 1. Pure 16:9 Image Banner Carousel (Optional — hidden when no image banners uploaded) */}
+            {currentBanner && currentBanner.imageUrl && (
+              <section className="space-y-2">
+                <div className="w-full aspect-video rounded-xl overflow-hidden border border-paper-border shadow-card bg-paper-muted">
+                  {currentBanner.linkUrl ? (
+                    <a
+                      href={currentBanner.linkUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block w-full h-full"
+                    >
+                      <img
+                        src={currentBanner.imageUrl}
+                        alt=""
+                        className="w-full h-full object-cover"
+                      />
+                    </a>
+                  ) : (
+                    <img
+                      src={currentBanner.imageUrl}
+                      alt=""
+                      className="w-full h-full object-cover"
+                    />
+                  )}
                 </div>
+
+                {imageBanners.length > 1 && (
+                  <div className="flex items-center justify-center gap-1.5">
+                    {imageBanners.map((ann, idx) => (
+                      <button
+                        key={ann.id}
+                        type="button"
+                        onClick={() => setBannerIdx(idx)}
+                        aria-label={`切換至第 ${idx + 1} 張橫幅`}
+                        className={`h-1.5 rounded-full transition-all ${
+                          bannerIdx % imageBanners.length === idx
+                            ? 'w-5 bg-csmu'
+                            : 'w-1.5 bg-paper-border hover:bg-ink-faint'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                )}
               </section>
             )}
 

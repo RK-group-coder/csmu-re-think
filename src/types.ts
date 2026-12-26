@@ -203,8 +203,15 @@ export interface AnnouncementBanner {
   summary: string;
   metaInfo: string;
   ctaLabel: string;
-  actionType: 'filter_charity' | 'filter_bookcrossing' | 'open_safety_modal' | 'filter_urgent';
+  actionType:
+    | 'filter_charity'
+    | 'filter_bookcrossing'
+    | 'open_safety_modal'
+    | 'filter_urgent'
+    | 'image_banner';
   theme: 'forest' | 'amber' | 'charcoal';
+  imageUrl?: string;
+  linkUrl?: string;
 }
 
 export interface IsbnBookRecord {

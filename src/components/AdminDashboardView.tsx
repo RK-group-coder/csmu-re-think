@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   ShieldAlert,
   Ban,
@@ -11,6 +11,9 @@ import {
   AlertTriangle,
   PackageX,
   Leaf,
+  Image as ImageIcon,
+  Link2,
+  ExternalLink,
 } from 'lucide-react';
 import {
   AnnouncementBanner,
@@ -18,6 +21,7 @@ import {
   ReportCase,
   UserProfile,
 } from '../types';
+import { uploadImageToSupabase } from '../lib/supabase';
 import { EsgImpactWorkbench } from './esg/EsgImpactWorkbench';
 
 interface AdminDashboardViewProps {
@@ -74,31 +78,46 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     | null
   >(null);
 
-  // Broadcast form states
-  const [tag, setTag] = useState<AnnouncementBanner['tag']>('全站廣播');
-  const [title, setTitle] = useState('');
-  const [summary, setSummary] = useState('');
-  const [metaInfo, setMetaInfo] = useState(
-    '系統營運公告｜中山醫二手物交換管理中心'
-  );
-  const [theme, setTheme] = useState<AnnouncementBanner['theme']>('forest');
+  // 16:9 Image Banner upload form states
+  const [bannerImageUrl, setBannerImageUrl] = useState('');
+  const [bannerLinkUrl, setBannerLinkUrl] = useState('');
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const bannerFileRef = useRef<HTMLInputElement | null>(null);
+
+  const imageBanners = announcements.filter((a) => Boolean(a.imageUrl));
+
+  const handleBannerFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingBanner(true);
+    try {
+      const url = await uploadImageToSupabase(file, 'banners');
+      setBannerImageUrl(url);
+    } catch {
+      // ignore upload error
+    } finally {
+      setUploadingBanner(false);
+      e.target.value = '';
+    }
+  };
 
   const handleCreateBroadcast = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!bannerImageUrl.trim()) return;
+    const cleanLink = bannerLinkUrl.trim();
     onAddAnnouncement({
-      tag,
-      title: title.trim(),
-      summary:
-        summary.trim() ||
-        '請全體中山醫同學遵守校園面交與誠信守則，嚴禁加價販售黃牛票券與過期食品。',
-      metaInfo,
-      ctaLabel: '查看詳情',
-      actionType: 'open_safety_modal',
-      theme,
+      tag: '全站廣播',
+      title: '首頁 16:9 輪播橫幅',
+      summary: bannerImageUrl.trim(),
+      metaInfo: new Date().toISOString().slice(0, 10),
+      ctaLabel: cleanLink,
+      actionType: 'image_banner',
+      theme: 'forest',
+      imageUrl: bannerImageUrl.trim(),
+      linkUrl: cleanLink || undefined,
     });
-    setTitle('');
-    setSummary('');
+    setBannerImageUrl('');
+    setBannerLinkUrl('');
   };
 
   return (
@@ -186,7 +205,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             }`}
           >
             <Megaphone className="w-4 h-4" />
-            <span>全站廣播發布 ({announcements.length})</span>
+            <span>首頁 16:9 橫幅輪播 ({imageBanners.length})</span>
           </button>
 
           <button
@@ -397,111 +416,148 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         </div>
       )}
 
-      {/* Tab 3: Site-wide Broadcast Announcements */}
+      {/* Tab 3: Homepage 16:9 Image Banner Carousel */}
       {activeTab === 'broadcast' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Create Broadcast Form */}
+          {/* Upload 16:9 Banner Form */}
           <form
             onSubmit={handleCreateBroadcast}
             className="lg:col-span-5 p-5 rounded-xl bg-paper-card border border-paper-border space-y-4"
           >
             <h3 className="text-base font-bold text-ink flex items-center gap-2">
-              <Megaphone className="w-4 h-4 text-csmu" />
-              <span>發布全站廣播公告（即時同步至首頁輪播欄）</span>
+              <ImageIcon className="w-4 h-4 text-csmu" />
+              <span>上架首頁 16:9 輪播橫幅</span>
             </h3>
 
-            <div>
-              <label className="block text-xs font-bold text-ink mb-1">
-                公告分類標籤 *
+            <p className="text-xs text-ink-muted leading-relaxed">
+              前台將以固定 <strong>16:9</strong> 滿版比例呈現純圖片（不疊加任何文字與按鈕）；若目前未上架任何圖片，首頁將自動隱藏輪播區。
+            </p>
+
+            {/* 16:9 Image Upload & Preview */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-ink">
+                橫幅圖片（16:9 比例）*
               </label>
-              <select
-                value={tag}
-                onChange={(e) => setTag(e.target.value as AnnouncementBanner['tag'])}
-                className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-xs font-semibold"
+              <button
+                type="button"
+                disabled={uploadingBanner}
+                onClick={() => bannerFileRef.current?.click()}
+                className="w-full aspect-video rounded-lg border-2 border-dashed border-paper-border hover:border-csmu bg-paper overflow-hidden flex flex-col items-center justify-center gap-1.5 text-ink-muted hover:text-csmu transition-colors"
               >
-                <option value="全站廣播">全站廣播</option>
-                <option value="校園活動">校園活動</option>
-                <option value="公益二手書募集">公益二手書募集</option>
-                <option value="平台防詐提醒">平台防詐提醒</option>
-              </select>
+                {bannerImageUrl ? (
+                  <img
+                    src={bannerImageUrl}
+                    alt="16:9 橫幅預覽"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <>
+                    <ImageIcon className="w-7 h-7 opacity-60" />
+                    <span className="text-xs font-bold">
+                      {uploadingBanner ? '圖片上傳中...' : '點擊上傳 16:9 橫幅圖片'}
+                    </span>
+                    <span className="text-[11px] text-ink-faint">
+                      建議尺寸 1920 × 1080（JPG / PNG / WebP）
+                    </span>
+                  </>
+                )}
+              </button>
+              <input
+                ref={bannerFileRef}
+                type="file"
+                accept="image/*"
+                onChange={handleBannerFileChange}
+                className="hidden"
+              />
+              {bannerImageUrl && (
+                <button
+                  type="button"
+                  onClick={() => bannerFileRef.current?.click()}
+                  className="text-[11px] font-semibold text-csmu hover:underline"
+                >
+                  更換圖片
+                </button>
+              )}
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-ink mb-1">
-                廣播主標題 *
+            {/* Optional Jump Link */}
+            <div className="space-y-1">
+              <label className="block text-xs font-bold text-ink flex items-center gap-1">
+                <Link2 className="w-3.5 h-3.5 text-ink-muted" />
+                <span>點擊跳轉連結（選填，可留空）</span>
               </label>
               <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="例如：【期末大慶街退宿】大型家電清運與二手交接專區開放"
-                className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-xs"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-ink mb-1">
-                公告內容摘要 *
-              </label>
-              <textarea
-                rows={3}
-                value={summary}
-                onChange={(e) => setSummary(e.target.value)}
-                placeholder="輸入廣播內容細節..."
-                className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-xs"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-ink mb-1">
-                時間與地點資訊
-              </label>
-              <input
-                type="text"
-                value={metaInfo}
-                onChange={(e) => setMetaInfo(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-xs"
+                type="url"
+                value={bannerLinkUrl}
+                onChange={(e) => setBannerLinkUrl(e.target.value)}
+                placeholder="https://...（留空則為純展示圖片）"
+                className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-xs font-mono text-ink focus:outline-none focus:border-csmu"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs font-bold flex items-center justify-center gap-1.5"
+              disabled={!bannerImageUrl || uploadingBanner}
+              className="w-full py-2.5 rounded-lg bg-csmu hover:bg-csmu-dark disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
             >
               <Plus className="w-4 h-4" />
-              <span>立即發布至首頁輪播公告欄</span>
+              <span>立即上架至首頁 16:9 輪播</span>
             </button>
           </form>
 
-          {/* Existing Announcements List */}
+          {/* Existing 16:9 Banners List */}
           <div className="lg:col-span-7 space-y-3">
             <h3 className="text-sm font-bold text-ink">
-              目前首頁輪播中的公告 ({announcements.length})
+              目前首頁輪播中的 16:9 圖片 ({imageBanners.length})
             </h3>
-            {announcements.map((ann) => (
-              <div
-                key={ann.id}
-                className="p-4 rounded-xl bg-paper-card border border-paper-border flex items-start justify-between gap-4"
-              >
-                <div className="space-y-1">
-                  <span className="px-2 py-0.5 rounded bg-csmu-light text-csmu text-xs font-bold">
-                    {ann.tag}
-                  </span>
-                  <h4 className="text-sm font-bold text-ink">{ann.title}</h4>
-                  <p className="text-xs text-ink-muted leading-relaxed">{ann.summary}</p>
-                  <p className="text-[11px] font-mono text-ink-faint">{ann.metaInfo}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onDeleteAnnouncement(ann.id)}
-                  className="p-2 rounded text-ink-muted hover:text-terracotta hover:bg-terracotta-light/40 shrink-0"
-                  title="移除公告"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+            {imageBanners.length === 0 ? (
+              <div className="p-8 rounded-xl bg-paper-card border border-dashed border-paper-border text-center text-xs text-ink-muted">
+                目前尚未上架任何 16:9 輪播圖片（首頁輪播區已自動隱藏）。
               </div>
-            ))}
+            ) : (
+              <div className="space-y-3">
+                {imageBanners.map((ann) => (
+                  <div
+                    key={ann.id}
+                    className="p-3 rounded-xl bg-paper-card border border-paper-border flex flex-col sm:flex-row sm:items-center gap-3"
+                  >
+                    <div className="w-full sm:w-48 aspect-video rounded-lg overflow-hidden border border-paper-border bg-paper-muted shrink-0">
+                      <img
+                        src={ann.imageUrl}
+                        alt="首頁橫幅"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="text-[11px] font-mono text-ink-faint">
+                        上架日期：{ann.metaInfo || '—'}
+                      </p>
+                      {ann.linkUrl ? (
+                        <a
+                          href={ann.linkUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs font-mono text-csmu hover:underline flex items-center gap-1 break-all"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          <span>{ann.linkUrl}</span>
+                        </a>
+                      ) : (
+                        <p className="text-xs text-ink-muted">純圖片展示（無跳轉連結）</p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteAnnouncement(ann.id)}
+                      className="p-2 rounded-lg text-ink-muted hover:text-red-600 hover:bg-red-50 shrink-0 self-end sm:self-center transition-colors"
+                      title="下架此橫幅"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -169,17 +169,16 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
     <div className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4">
       <div className="bg-paper-card border-t sm:border border-paper-border sm:rounded-xl max-w-5xl w-full h-[100dvh] sm:h-[88vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Top Bar */}
-        <div className="px-4 sm:px-5 py-3 bg-paper border-b border-paper-border flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="px-4 sm:px-5 py-2.5 bg-paper border-b border-paper-border flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             {returnProduct && !mobileShowList ? (
               <button
                 type="button"
                 onClick={() => onReturnToProduct?.()}
-                className="p-1.5 -ml-1.5 rounded-lg text-ink hover:bg-paper-muted flex items-center gap-1 text-xs font-bold shrink-0 transition-colors"
+                className="p-1.5 -ml-1.5 rounded-lg text-ink hover:bg-paper-muted flex items-center shrink-0 transition-colors"
                 aria-label="返回商品頁"
               >
                 <ArrowLeft className="w-5 h-5" />
-                <span>返回商品頁</span>
               </button>
             ) : !mobileShowList ? (
               <>
@@ -210,10 +209,32 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                 <ArrowLeft className="w-5 h-5" />
               </button>
             )}
-            <MessageSquare className="w-4 h-4 text-csmu shrink-0 hidden sm:block" />
-            <h2 className="text-sm sm:text-base font-bold text-ink truncate">
-              所有聊天室
-            </h2>
+
+            {!mobileShowList && partnerUser ? (
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-full overflow-hidden border border-paper-border bg-paper-muted flex items-center justify-center shrink-0">
+                  {partnerUser.avatar ? (
+                    <img
+                      src={partnerUser.avatar}
+                      alt={partnerUser.nickname || partnerUser.name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User className="w-4 h-4 text-ink-faint" />
+                  )}
+                </div>
+                <h2 className="text-sm sm:text-base font-bold text-ink truncate">
+                  {partnerUser.nickname || partnerUser.name}
+                </h2>
+              </div>
+            ) : (
+              <>
+                <MessageSquare className="w-4 h-4 text-csmu shrink-0 hidden sm:block" />
+                <h2 className="text-sm sm:text-base font-bold text-ink truncate">
+                  所有聊天室
+                </h2>
+              </>
+            )}
           </div>
         </div>
 
