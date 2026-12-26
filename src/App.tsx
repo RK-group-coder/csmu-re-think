@@ -145,16 +145,86 @@ function consolidateChatsByPartner(threads: ChatThread[], myId: string | null): 
     if (!existing) {
       byPartner.set(partnerId, t);
     } else {
-      // Merge older duplicate thread's messages into the newer primary thread
+      // Merge duplicate thread's messages into the primary thread (deduping by message id)
+      const seenMsgIds = new Set<string>();
+      const mergedMessages = [...t.messages, ...existing.messages].filter((m) => {
+        if (seenMsgIds.has(m.id)) return false;
+        seenMsgIds.add(m.id);
+        return true;
+      });
       byPartner.set(partnerId, {
         ...existing,
         unreadCount: existing.unreadCount + t.unreadCount,
-        messages: [...t.messages, ...existing.messages],
+        messages: mergedMessages,
       });
     }
   }
 
   return [...Array.from(byPartner.values()), ...others];
+}
+
+function getUserFavoriteIds(user: UserProfile | null): Set<string> {
+  const favs = new Set<string>();
+  if (!user) return favs;
+  for (const entry of user.preferredLocations || []) {
+    if (entry.startsWith('fav:')) {
+      favs.add(entry.slice(4));
+    }
+  }
+  return favs;
+}
+
+function getUserHiddenChatMap(user: UserProfile | null): Map<string, number> {
+  const hidden = new Map<string, number>();
+  if (!user) return hidden;
+  for (const entry of user.preferredLocations || []) {
+    if (entry.startsWith('hidechat:')) {
+      const rest = entry.slice(9);
+      const lastColon = rest.lastIndexOf(':');
+      if (lastColon > 0) {
+        const tid = rest.slice(0, lastColon);
+        const count = Number(rest.slice(lastColon + 1));
+        if (tid && Number.isFinite(count)) {
+          hidden.set(tid, count);
+        }
+      }
+    }
+  }
+  return hidden;
+}
+
+function isThreadUnreadForUser(t: ChatThread, userId: string | null): boolean {
+  if (!userId || t.unreadCount <= 0 || t.messages.length === 0) return false;
+  const lastMsg = t.messages[t.messages.length - 1];
+  return Boolean(lastMsg && lastMsg.senderId !== userId);
+}
+
+const DELETED_USER_PLACEHOLDER: UserProfile = {
+  id: 'deleted-user',
+  name: '已註銷用戶',
+  nickname: '已註銷用戶',
+  email: '',
+  studentIdMasked: '',
+  department: '',
+  grade: '',
+  preferredLocations: [],
+  avatar: '',
+  isGoogleVerified: false,
+  badges: [],
+  ratingAvg: 0,
+  ratingCount: 0,
+  reviews: [],
+  accountStatus: '正常',
+  joinedAt: '',
+};
+
+function formatNowChatTime(): string {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${mm}/${dd} ${hh}:${min}`;
 }
 
 export function App() {
@@ -179,38 +249,41 @@ export function App() {
       : hqSiteFilter
     : currentSite.siteId;
 
-  // Core Data States (with localStorage persistence across page reloads)
+  // Core Data States (when Supabase is active, default to [] so demo items never flash before cloud hydration)
+  const useCloud = Boolean(supabase);
   const [users, setUsers] = useState<UserProfile[]>(() =>
-    loadStored('csmu_v2_users', INITIAL_USERS)
+    loadStored('csmu_v2_users', useCloud ? [] : INITIAL_USERS)
   );
-  const [currentUserId, setCurrentUserId] = useState<string | null>(() =>
-    loadStored('csmu_v2_currentUserId', 'u-me')
-  );
+  const [currentUserId, setCurrentUserId] = useState<string | null>(() => {
+    const stored = loadStored<string | null>('csmu_v2_currentUserId', null);
+    // Never auto-login into legacy demo account 'u-me' without real Google OAuth
+    return stored === 'u-me' ? null : stored;
+  });
   const [products, setProducts] = useState<Product[]>(() =>
-    loadStored('csmu_v2_products', INITIAL_PRODUCTS)
+    loadStored('csmu_v2_products', useCloud ? [] : INITIAL_PRODUCTS)
   );
   const [chats, setChats] = useState<ChatThread[]>(() =>
-    loadStored('csmu_v2_chats', INITIAL_CHATS)
+    loadStored('csmu_v2_chats', useCloud ? [] : INITIAL_CHATS)
   );
   const [wantedPosts, setWantedPosts] = useState<WantedPost[]>(() =>
-    loadStored('csmu_v2_wanted', INITIAL_WANTED_POSTS)
+    loadStored('csmu_v2_wanted', useCloud ? [] : INITIAL_WANTED_POSTS)
   );
   const [subscriptions, setSubscriptions] = useState<KeywordSubscription[]>(
-    () => loadStored('csmu_v2_subs', INITIAL_SUBSCRIPTIONS)
+    () => loadStored('csmu_v2_subs', useCloud ? [] : INITIAL_SUBSCRIPTIONS)
   );
   const [emailLogs, setEmailLogs] = useState<EmailNotificationLog[]>(() =>
-    loadStored('csmu_v2_emails', INITIAL_EMAIL_LOGS)
+    loadStored('csmu_v2_emails', useCloud ? [] : INITIAL_EMAIL_LOGS)
   );
   const [reports, setReports] = useState<ReportCase[]>(() =>
-    loadStored('csmu_v2_reports', INITIAL_REPORTS)
+    loadStored('csmu_v2_reports', useCloud ? [] : INITIAL_REPORTS)
   );
   const [announcements, setAnnouncements] = useState<AnnouncementBanner[]>(() =>
-    loadStored('csmu_v2_announcements', INITIAL_ANNOUNCEMENTS)
+    loadStored('csmu_v2_announcements', useCloud ? [] : INITIAL_ANNOUNCEMENTS)
   );
 
   // Supabase Realtime Cloud Sync (8 Normalized Relational Tables)
   const isHydratedRef = useRef(false);
-  const isRemoteUpdateRef = useRef(false);
+  const [isCloudHydrated, setIsCloudHydrated] = useState(!supabase);
   const prevSyncedRef = useRef<{
     users: UserProfile[];
     products: Product[];
@@ -261,44 +334,41 @@ export function App() {
       // Only enable cloud writes if at least one table fetched cleanly
       if (!cloudUsers && !cloudProducts) return;
 
-      isRemoteUpdateRef.current = true;
       if (cloudUsers) {
-        setUsers(cloudUsers);
         prevSyncedRef.current.users = cloudUsers;
+        setUsers(cloudUsers);
       }
       if (cloudProducts) {
-        setProducts(cloudProducts);
         prevSyncedRef.current.products = cloudProducts;
+        setProducts(cloudProducts);
       }
       if (cloudChats) {
-        setChats(cloudChats);
         prevSyncedRef.current.chats = cloudChats;
+        setChats(cloudChats);
       }
       if (cloudWanted) {
-        setWantedPosts(cloudWanted);
         prevSyncedRef.current.wantedPosts = cloudWanted;
+        setWantedPosts(cloudWanted);
       }
       if (cloudSubs) {
-        setSubscriptions(cloudSubs);
         prevSyncedRef.current.subscriptions = cloudSubs;
+        setSubscriptions(cloudSubs);
       }
       if (cloudEmails) {
-        setEmailLogs(cloudEmails);
         prevSyncedRef.current.emailLogs = cloudEmails;
+        setEmailLogs(cloudEmails);
       }
       if (cloudReports) {
-        setReports(cloudReports);
         prevSyncedRef.current.reports = cloudReports;
+        setReports(cloudReports);
       }
       if (cloudAnns) {
-        setAnnouncements(cloudAnns);
         prevSyncedRef.current.announcements = cloudAnns;
+        setAnnouncements(cloudAnns);
       }
 
       isHydratedRef.current = true;
-      setTimeout(() => {
-        isRemoteUpdateRef.current = false;
-      }, 80);
+      setIsCloudHydrated(true);
     };
 
     syncFromCloud();
@@ -310,61 +380,57 @@ export function App() {
       }
       const { data, error } = await query;
       if (cancelled || error || !data) return;
-      isRemoteUpdateRef.current = true;
       const rows = data as Record<string, unknown>[];
       switch (table) {
         case 'users': {
           const parsed = rows.map(rowToUser);
-          setUsers(parsed);
           prevSyncedRef.current.users = parsed;
+          setUsers(parsed);
           break;
         }
         case 'products': {
           const parsed = rows.map(rowToProduct);
-          setProducts(parsed);
           prevSyncedRef.current.products = parsed;
+          setProducts(parsed);
           break;
         }
         case 'chats': {
           const parsed = rows.map(rowToChat);
-          setChats(parsed);
           prevSyncedRef.current.chats = parsed;
+          setChats(parsed);
           break;
         }
         case 'wanted_posts': {
           const parsed = rows.map(rowToWanted);
-          setWantedPosts(parsed);
           prevSyncedRef.current.wantedPosts = parsed;
+          setWantedPosts(parsed);
           break;
         }
         case 'subscriptions': {
           const parsed = rows.map(rowToSub);
-          setSubscriptions(parsed);
           prevSyncedRef.current.subscriptions = parsed;
+          setSubscriptions(parsed);
           break;
         }
         case 'email_logs': {
           const parsed = rows.map(rowToEmailLog);
-          setEmailLogs(parsed);
           prevSyncedRef.current.emailLogs = parsed;
+          setEmailLogs(parsed);
           break;
         }
         case 'reports': {
           const parsed = rows.map(rowToReport);
-          setReports(parsed);
           prevSyncedRef.current.reports = parsed;
+          setReports(parsed);
           break;
         }
         case 'announcements': {
           const parsed = rows.map(rowToAnnouncement);
-          setAnnouncements(parsed);
           prevSyncedRef.current.announcements = parsed;
+          setAnnouncements(parsed);
           break;
         }
       }
-      setTimeout(() => {
-        isRemoteUpdateRef.current = false;
-      }, 80);
     };
 
     const channel = client.channel('csmu_relational_sync');
@@ -396,7 +462,7 @@ export function App() {
   }, [activeSyncSiteId]);
 
   useEffect(() => {
-    if (!supabase || !isHydratedRef.current || isRemoteUpdateRef.current) return;
+    if (!supabase || !isHydratedRef.current) return;
     const prev = prevSyncedRef.current;
 
     void syncTableCollection('users', prev.users, users, userToRow, activeSyncSiteId);
@@ -442,7 +508,11 @@ export function App() {
 
     const handleSession = (session: { user?: { email?: string; user_metadata?: Record<string, unknown> } } | null) => {
       const email = session?.user?.email;
-      if (!email) return;
+      if (!email) {
+        setCurrentUserId(null);
+        setPendingGoogleUser(null);
+        return;
+      }
       const existing = usersRef.current.find(
         (u) => u.email.toLowerCase() === email.toLowerCase()
       );
@@ -475,7 +545,20 @@ export function App() {
     };
   }, []);
 
-  // Auto-unlist urgent items once urgentDeadline has passed
+  // If cloud users finish loading after OAuth session resolves, auto-match existing user cleanly
+  useEffect(() => {
+    if (!pendingGoogleUser) return;
+    const matched = users.find(
+      (u) => u.email.toLowerCase() === pendingGoogleUser.email.toLowerCase()
+    );
+    if (matched) {
+      setCurrentUserId(matched.id);
+      setPendingGoogleUser(null);
+      setShowGoogleAuthModal(false);
+    }
+  }, [users, pendingGoogleUser]);
+
+  // Auto-unlist urgent items once urgentDeadline has passed, and auto-expire wanted posts
   useEffect(() => {
     const now = new Date();
     const todayYmd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
@@ -501,7 +584,27 @@ export function App() {
         )
       );
     }
-  }, [products]);
+
+    const hasExpiredWanted = wantedPosts.some(
+      (w) =>
+        w.status === '徵求中' &&
+        w.expiresAt &&
+        w.expiresAt !== '不限期' &&
+        w.expiresAt < todayYmd
+    );
+    if (hasExpiredWanted) {
+      setWantedPosts((prev) =>
+        prev.map((w) =>
+          w.status === '徵求中' &&
+          w.expiresAt &&
+          w.expiresAt !== '不限期' &&
+          w.expiresAt < todayYmd
+            ? { ...w, status: '已過期' }
+            : w
+        )
+      );
+    }
+  }, [products, wantedPosts]);
 
   useEffect(() => {
     try {
@@ -651,18 +754,38 @@ export function App() {
     return () => clearInterval(timer);
   }, [imageBanners.length]);
 
+  // Per-user isolated favorites & soft-deleted chat rooms (stored in currentUser's own cloud row)
+  const myFavoriteIds = useMemo(
+    () => getUserFavoriteIds(currentUser),
+    [currentUser]
+  );
+
+  const myHiddenChatMap = useMemo(
+    () => getUserHiddenChatMap(currentUser),
+    [currentUser]
+  );
+
+  const productsWithMyLikes = useMemo(
+    () =>
+      products.map((p) => ({
+        ...p,
+        likedByMe: myFavoriteIds.has(p.id),
+      })),
+    [products, myFavoriteIds]
+  );
+
   // Keep selectedProduct synced when products update
   const liveSelectedProduct = useMemo(
     () =>
       selectedProduct
-        ? products.find((p) => p.id === selectedProduct.id) || null
+        ? productsWithMyLikes.find((p) => p.id === selectedProduct.id) || null
         : null,
-    [products, selectedProduct]
+    [productsWithMyLikes, selectedProduct]
   );
 
   // Filtered & Sorted Products
   const filteredProducts = useMemo(() => {
-    return products
+    return productsWithMyLikes
       .filter((p) => {
         if (onlyActiveStatus && p.status !== '上架中') return false;
         if (onlyNegotiable && !p.negotiable) return false;
@@ -727,7 +850,7 @@ export function App() {
         return b.createdAt.localeCompare(a.createdAt);
       });
   }, [
-    products,
+    productsWithMyLikes,
     onlyActiveStatus,
     onlyNegotiable,
     onlyBookCrossingOrFree,
@@ -744,14 +867,50 @@ export function App() {
   ]);
 
   const urgentProducts = useMemo(
-    () => products.filter((p) => p.isUrgent && p.status === '上架中'),
-    [products]
+    () => productsWithMyLikes.filter((p) => p.isUrgent && p.status === '上架中'),
+    [productsWithMyLikes]
   );
 
+  // Only threads involving the logged-in user, strictly 1 thread per counterpart partner,
+  // excluding threads soft-deleted by this user unless a newer message arrived after deletion
+  const myChats = useMemo(() => {
+    if (!currentUserId) return [];
+    const mine = chats.filter(
+      (t) => t.buyerId === currentUserId || t.sellerId === currentUserId
+    );
+    const consolidated = consolidateChatsByPartner(mine, currentUserId);
+    return consolidated.filter((t) => {
+      const hiddenAtCount = myHiddenChatMap.get(t.id);
+      if (hiddenAtCount === undefined) return true;
+      return t.messages.length > hiddenAtCount;
+    });
+  }, [chats, currentUserId, myHiddenChatMap]);
+
   const unreadChatCount = useMemo(
-    () => chats.reduce((acc, t) => acc + t.unreadCount, 0),
-    [chats]
+    () =>
+      myChats.reduce(
+        (acc, t) => acc + (isThreadUnreadForUser(t, currentUserId) ? t.unreadCount : 0),
+        0
+      ),
+    [myChats, currentUserId]
   );
+
+  // Helper to un-hide a soft-deleted chat thread for the current user
+  const unhideChatForCurrentUser = (threadId: string) => {
+    if (!currentUserId) return;
+    const prefix = `hidechat:${threadId}:`;
+    setUsers((prev) =>
+      prev.map((u) => {
+        if (u.id !== currentUserId) return u;
+        const locs = u.preferredLocations || [];
+        if (!locs.some((x) => x.startsWith(prefix))) return u;
+        return {
+          ...u,
+          preferredLocations: locs.filter((x) => !x.startsWith(prefix)),
+        };
+      })
+    );
+  };
 
   // Handlers
   const handleToggleLike = (productId: string, e: React.MouseEvent) => {
@@ -760,7 +919,7 @@ export function App() {
       setShowGoogleAuthModal(true);
       return;
     }
-    const target = products.find((p) => p.id === productId);
+    const target = productsWithMyLikes.find((p) => p.id === productId);
     if (!target) return;
 
     // 取消愛心收藏時進行雙重確認，避免誤觸遺失追蹤清單
@@ -769,22 +928,37 @@ export function App() {
       return;
     }
 
+    const favTag = `fav:${productId}`;
+    setUsers((prev) =>
+      prev.map((u) => {
+        if (u.id !== currentUser.id) return u;
+        const locs = u.preferredLocations || [];
+        if (locs.includes(favTag)) return u;
+        return { ...u, preferredLocations: [...locs, favTag] };
+      })
+    );
     setProducts((prev) =>
       prev.map((p) =>
-        p.id === productId
-          ? { ...p, likedByMe: true, likes: p.likes + 1 }
-          : p
+        p.id === productId ? { ...p, likes: p.likes + 1 } : p
       )
     );
   };
 
   const handleConfirmUnlike = () => {
-    if (!pendingUnlikeProduct) return;
+    if (!pendingUnlikeProduct || !currentUser) return;
     const targetId = pendingUnlikeProduct.id;
+    const favTag = `fav:${targetId}`;
+    setUsers((prev) =>
+      prev.map((u) => {
+        if (u.id !== currentUser.id) return u;
+        const locs = u.preferredLocations || [];
+        return { ...u, preferredLocations: locs.filter((x) => x !== favTag) };
+      })
+    );
     setProducts((prev) =>
       prev.map((p) =>
         p.id === targetId
-          ? { ...p, likedByMe: false, likes: Math.max(0, p.likes - 1) }
+          ? { ...p, likes: Math.max(0, p.likes - 1) }
           : p
       )
     );
@@ -807,7 +981,7 @@ export function App() {
             {
               id: `qa-${Date.now()}`,
               userId: currentUser.id,
-              userNickname: currentUser.name,
+              userNickname: currentUser.nickname,
               userDepartment: currentUser.department,
               question: questionText,
               askedAt: '剛剛',
@@ -845,7 +1019,15 @@ export function App() {
     newStatus: ListingStatus,
     soldToBuyerId?: string
   ) => {
+    if (!currentUser) return;
     const targetProduct = products.find((p) => p.id === productId);
+    if (!targetProduct || targetProduct.sellerId !== currentUser.id) return;
+
+    const validBuyer =
+      soldToBuyerId && soldToBuyerId !== currentUser.id
+        ? users.find((u) => u.id === soldToBuyerId)
+        : undefined;
+
     setProducts((prev) =>
       prev.map((p) =>
         p.id === productId
@@ -853,18 +1035,16 @@ export function App() {
               ...p,
               status: newStatus,
               soldToUserId:
-                newStatus === '已售出' ? soldToBuyerId || 'u-2' : p.soldToUserId,
+                newStatus === '已售出' ? validBuyer?.id || p.soldToUserId : p.soldToUserId,
             }
           : p
       )
     );
 
-    if (newStatus === '已售出' && targetProduct) {
-      const buyer =
-        users.find((u) => u.id === (soldToBuyerId || 'u-2')) || users[1];
+    if (newStatus === '已售出' && validBuyer) {
       setReviewModalState({
         product: { ...targetProduct, status: '已售出' },
-        targetUser: buyer,
+        targetUser: validBuyer,
       });
       showToast('商品已標記為「已售出」！請對本次交易進行互評。');
     } else {
@@ -883,18 +1063,21 @@ export function App() {
     if (!ensureNotSuspended(editingId ? '編輯商品' : '刊登商品')) return;
 
     if (editingId) {
+      const existingProd = products.find((p) => p.id === editingId);
+      if (!existingProd || existingProd.sellerId !== currentUser.id) return;
       setProducts((prev) =>
         prev.map((p) => (p.id === editingId ? { ...p, ...productData } : p))
       );
       showToast('✓ 已儲存商品變更！');
     } else {
       const newId = `p-${Date.now()}`;
+      const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
       const newProduct: Product = {
         ...productData,
         id: newId,
         sellerId: currentUser.id,
-        createdAt: '2026-11-10 剛剛',
-        likes: 1,
+        createdAt: nowStr,
+        likes: 0,
         likedByMe: false,
         qaList: [],
       };
@@ -906,14 +1089,26 @@ export function App() {
     setEditingProduct(null);
   };
 
-  // Keep only 1 chat room per counterpart user (merge any legacy duplicate rooms)
+  // Keep only 1 chat room per counterpart user (merge any legacy duplicate rooms whenever chats or user changes)
   useEffect(() => {
     if (!currentUserId) return;
     setChats((prev) => {
       const merged = consolidateChatsByPartner(prev, currentUserId);
       return merged.length === prev.length ? prev : merged;
     });
-  }, [currentUserId, chats.length]);
+  }, [currentUserId, chats]);
+
+  const pruneEmptyChatThreads = (keepThreadId?: string | null) => {
+    if (!currentUserId) return;
+    setChats((prev) => {
+      const cleaned = prev.filter((t) => {
+        const involvesMe = t.buyerId === currentUserId || t.sellerId === currentUserId;
+        if (!involvesMe) return true; // Never touch other users' chat threads
+        return t.messages.length > 0 || (keepThreadId && t.id === keepThreadId);
+      });
+      return cleaned.length === prev.length ? prev : cleaned;
+    });
+  };
 
   const handleStartChat = (product: Product) => {
     if (!currentUser) {
@@ -921,6 +1116,18 @@ export function App() {
       return;
     }
     if (!ensureNotSuspended('發起私訊')) return;
+
+    // If viewing own product ("查看買家私訊紀錄"), open Chat List instead of self-chatting
+    if (product.sellerId === currentUser.id) {
+      pruneEmptyChatThreads(null);
+      setChatInitialView('list');
+      setChatReturnProduct(product);
+      setPendingInquiryProduct(null);
+      setActiveChatThreadId(null);
+      setSelectedProduct(null);
+      setShowChatModal(true);
+      return;
+    }
 
     const partnerId = product.sellerId;
 
@@ -932,11 +1139,13 @@ export function App() {
     });
 
     if (existing) {
+      unhideChatForCurrentUser(existing.id);
+      const shouldClearUnread = isThreadUnreadForUser(existing, currentUser.id);
       setChats((prev) => {
         const updated: ChatThread = {
           ...existing,
           productId: product.id,
-          unreadCount: 0,
+          unreadCount: shouldClearUnread ? 0 : existing.unreadCount,
         };
         return [updated, ...prev.filter((t) => t.id !== existing.id)];
       });
@@ -947,7 +1156,7 @@ export function App() {
         productId: product.id,
         buyerId: currentUser.id,
         sellerId: partnerId,
-        updatedAt: '剛剛',
+        updatedAt: formatNowChatTime(),
         unreadCount: 0,
         messages: [],
       };
@@ -957,9 +1166,7 @@ export function App() {
 
     setChatInitialView('room');
     setChatReturnProduct(product);
-    setPendingInquiryProduct(
-      product.sellerId !== currentUser.id ? product : null
-    );
+    setPendingInquiryProduct(product);
     setSelectedProduct(null);
     setShowChatModal(true);
   };
@@ -972,14 +1179,21 @@ export function App() {
     if (!currentUser) return;
     if (!ensureNotSuspended('傳送私訊')) return;
     const risk = detectExternalLinkOrRisk(text);
+    unhideChatForCurrentUser(threadId);
 
     setChats((prev) => {
       const target = prev.find((t) => t.id === threadId);
       if (!target) return prev;
+      const lastMsg = target.messages[target.messages.length - 1];
+      const nextUnread =
+        lastMsg && lastMsg.senderId === currentUser.id
+          ? (target.unreadCount || 0) + 1
+          : 1;
+      const nowChatTime = formatNowChatTime();
       const updated: ChatThread = {
         ...target,
-        updatedAt: '剛剛',
-        unreadCount: 0,
+        updatedAt: nowChatTime,
+        unreadCount: nextUnread,
         messages: [
           ...target.messages,
           {
@@ -987,7 +1201,7 @@ export function App() {
             senderId: currentUser.id,
             text,
             imageUrl,
-            timestamp: '剛剛',
+            timestamp: nowChatTime,
             hasExternalLinkWarning: risk.hasUrl || risk.hasScamKeyword,
           },
         ],
@@ -1008,6 +1222,17 @@ export function App() {
   ) => {
     if (!currentUser) return;
     if (!ensureNotSuspended('送出評價')) return;
+    if (targetUserId === currentUser.id) return;
+    const targetUser = users.find((u) => u.id === targetUserId);
+    if (
+      targetUser &&
+      targetUser.reviews.some(
+        (r) => r.reviewerId === currentUser.id && r.productId === productId
+      )
+    ) {
+      showToast('您已經對這筆交易留過評價囉！');
+      return;
+    }
     setUsers((prev) =>
       prev.map((u) => {
         if (u.id !== targetUserId) return u;
@@ -1048,10 +1273,17 @@ export function App() {
     product?: Product,
     reportedUser?: UserProfile
   ) => {
+    if (!currentUser) {
+      setShowGoogleAuthModal(true);
+      return;
+    }
+    if (!ensureNotSuspended('送出檢舉')) return;
     const sellerObj =
-      reportedUser ||
-      users.find((u) => u.id === product?.sellerId) ||
-      users[5];
+      reportedUser || users.find((u) => u.id === product?.sellerId);
+    if (!sellerObj) {
+      showToast('無法辨識被檢舉對象，請重新整理後再試。');
+      return;
+    }
 
     const newCase: ReportCase = {
       id: `rep-${Date.now()}`,
@@ -1508,6 +1740,7 @@ export function App() {
                   setShowGoogleAuthModal(true);
                   return;
                 }
+                pruneEmptyChatThreads(null);
                 setChatInitialView('list');
                 setChatReturnProduct(null);
                 setPendingInquiryProduct(null);
@@ -1649,7 +1882,7 @@ export function App() {
                     <span>追蹤收藏</span>
                   </span>
                   <span className="font-mono text-xs text-ink-muted">
-                    {products.filter((p) => p.likedByMe).length}
+                    {productsWithMyLikes.filter((p) => p.likedByMe).length}
                   </span>
                 </button>
 
@@ -1695,7 +1928,14 @@ export function App() {
                     await supabase.auth.signOut().catch(() => {});
                   }
                   setCurrentUserId(null);
+                  setPendingGoogleUser(null);
                   setShowAvatarMenu(false);
+                  setShowChatModal(false);
+                  setActiveChatThreadId(null);
+                  setChatReturnProduct(null);
+                  setPendingInquiryProduct(null);
+                  setSelectedProduct(null);
+                  setPendingUnlikeProduct(null);
                   if (activeView === 'personal') {
                     setActiveView('home');
                   }
@@ -1728,9 +1968,9 @@ export function App() {
             {currentBanner && currentBanner.imageUrl && (
               <section className="space-y-2">
                 <div className="w-full aspect-video rounded-xl overflow-hidden border border-paper-border shadow-card bg-paper-muted">
-                  {currentBanner.linkUrl ? (
+                  {currentBanner.linkUrl && /^https?:\/\//i.test(currentBanner.linkUrl.trim()) ? (
                     <a
-                      href={currentBanner.linkUrl}
+                      href={currentBanner.linkUrl.trim()}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="block w-full h-full"
@@ -1971,6 +2211,7 @@ export function App() {
                 setShowGoogleAuthModal(true);
                 return;
               }
+              if (post.requesterId === currentUser.id) return;
               if (!ensureNotSuspended('回應求購需求')) return;
               setWantedPosts((prev) =>
                 prev.map((w) =>
@@ -1982,12 +2223,13 @@ export function App() {
 
               // Open or reuse 1-on-1 chat room with the requester
               const partnerId = post.requesterId;
+              const nowChatTime = formatNowChatTime();
               const respondText = `您好！我看到您在求購專區徵求《${post.title}》（${post.budgetText}），我手邊有這件商品，方便討論細節與面交時間嗎？`;
               const respondMsg = {
                 id: `m-${Date.now()}`,
                 senderId: currentUser.id,
                 text: respondText,
-                timestamp: '剛剛',
+                timestamp: nowChatTime,
               };
               const existingThread = chats.find((t) => {
                 const involvesMe =
@@ -1999,24 +2241,30 @@ export function App() {
               });
 
               if (existingThread) {
+                unhideChatForCurrentUser(existingThread.id);
+                const lastMsg = existingThread.messages[existingThread.messages.length - 1];
+                const nextUnread =
+                  lastMsg && lastMsg.senderId === currentUser.id
+                    ? (existingThread.unreadCount || 0) + 1
+                    : 1;
                 setChats((prev) => {
                   const updated: ChatThread = {
                     ...existingThread,
-                    updatedAt: '剛剛',
-                    unreadCount: existingThread.unreadCount + 1,
+                    updatedAt: nowChatTime,
+                    unreadCount: nextUnread,
                     messages: [...existingThread.messages, respondMsg],
                   };
                   return [updated, ...prev.filter((t) => t.id !== existingThread.id)];
                 });
                 setActiveChatThreadId(existingThread.id);
               } else {
-                const fallbackProductId = products[0]?.id || 'p-1';
+                const fallbackProductId = products[0]?.id || '';
                 const newThread: ChatThread = {
                   id: `chat-${Date.now()}`,
                   productId: fallbackProductId,
                   buyerId: partnerId,
                   sellerId: currentUser.id,
-                  updatedAt: '剛剛',
+                  updatedAt: nowChatTime,
                   unreadCount: 1,
                   messages: [respondMsg],
                 };
@@ -2024,36 +2272,42 @@ export function App() {
                 setActiveChatThreadId(newThread.id);
               }
 
-              // Record email notification for the requester (persisted to Supabase email_logs)
+              // Record email notification for the requester (only if real email exists)
               const requesterUser = users.find((u) => u.id === post.requesterId);
-              const targetEmail = requesterUser?.email || 'member@csmu.edu.tw';
-              const newEmailLog: EmailNotificationLog = {
-                id: `mail-${Date.now()}`,
-                toEmail: targetEmail,
-                subject: `【大慶拾物所】${currentUser.nickname} 回應了您的求購需求：《${post.title}》`,
-                keyword: post.title,
-                productId: post.id,
-                productTitle: post.title,
-                productPrice: 0,
-                sentAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
-                read: false,
-              };
-              setEmailLogs((prev) => [newEmailLog, ...prev]);
-              void dispatchNotificationEmail({
-                to: targetEmail,
-                subject: newEmailLog.subject,
-                bodyText: `您好 ${post.requesterName}：\n\n${currentUser.nickname} 在求購專區回應了您的需求《${post.title}》（${post.budgetText}）：\n\n「${respondText}」\n\n請登入大慶拾物所查看站內私訊！\n\n大慶拾物所\nhttps://daqing.pickertw.com`,
-              });
-
-              showToast(
-                `✓ 已向「${post.requesterName}」開啟私訊並發送電子信箱通知（${targetEmail}）！`
-              );
+              const targetEmail = requesterUser?.email;
+              if (targetEmail) {
+                const newEmailLog: EmailNotificationLog = {
+                  id: `mail-${Date.now()}`,
+                  toEmail: targetEmail,
+                  subject: `【大慶拾物所】${currentUser.nickname} 回應了您的求購需求：《${post.title}》`,
+                  keyword: post.title,
+                  productId: post.id,
+                  productTitle: post.title,
+                  productPrice: 0,
+                  sentAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+                  read: false,
+                };
+                setEmailLogs((prev) => [newEmailLog, ...prev]);
+                void dispatchNotificationEmail({
+                  to: targetEmail,
+                  subject: newEmailLog.subject,
+                  bodyText: `您好 ${post.requesterName}：\n\n${currentUser.nickname} 在求購專區回應了您的需求《${post.title}》（${post.budgetText}）：\n\n「${respondText}」\n\n請登入大慶拾物所查看站內私訊！\n\n大慶拾物所\nhttps://daqing.pickertw.com`,
+                });
+                showToast(
+                  `✓ 已向「${post.requesterName}」開啟私訊並發送電子信箱通知！`
+                );
+              } else {
+                showToast(`✓ 已向「${post.requesterName}」開啟私訊！`);
+              }
               setChatInitialView('room');
               setChatReturnProduct(null);
               setPendingInquiryProduct(null);
               setShowChatModal(true);
             }}
             onMarkWantedFulfilled={(postId) => {
+              if (!currentUser) return;
+              const target = wantedPosts.find((w) => w.id === postId);
+              if (!target || target.requesterId !== currentUser.id) return;
               setWantedPosts((prev) =>
                 prev.map((w) =>
                   w.id === postId ? { ...w, status: '已徵得' } : w
@@ -2062,6 +2316,9 @@ export function App() {
               showToast('✓ 已將求購需求標記為「已徵得」！');
             }}
             onRemoveWantedPost={(postId) => {
+              if (!currentUser) return;
+              const target = wantedPosts.find((w) => w.id === postId);
+              if (!target || target.requesterId !== currentUser.id) return;
               setWantedPosts((prev) => prev.filter((w) => w.id !== postId));
               showToast('✓ 已下架此求購徵求');
             }}
@@ -2073,7 +2330,7 @@ export function App() {
         {activeView === 'personal' && currentUser && (
           <PersonalCenterView
             currentUser={currentUser}
-            allProducts={products}
+            allProducts={productsWithMyLikes}
             allUsers={users}
             initialTab={personalTab}
             onSelectProduct={setSelectedProduct}
@@ -2127,7 +2384,7 @@ export function App() {
               大慶拾物所｜中山醫生活圈二手交流站
             </h3>
             <p className="leading-relaxed">
-              由「拾物者」品牌獨立營運，服務大慶與中山醫周邊生活圈的無金流二手教材、宿舍家電與公益漂書交流站。
+              由「拾物者」品牌獨立營運，服務大慶與中山醫周邊生活圈的無金流二手教材、宿舍家電與生活好物交流站。
             </p>
           </div>
 
@@ -2243,10 +2500,11 @@ export function App() {
         <ProductDetailModal
           product={liveSelectedProduct}
           seller={
-            users.find((u) => u.id === liveSelectedProduct.sellerId) || users[0]
+            users.find((u) => u.id === liveSelectedProduct.sellerId) ||
+            DELETED_USER_PLACEHOLDER
           }
           currentUser={currentUser}
-          allProducts={products}
+          allProducts={productsWithMyLikes}
           allUsers={users}
           onClose={() => setSelectedProduct(null)}
           onSelectProduct={setSelectedProduct}
@@ -2262,6 +2520,11 @@ export function App() {
             setShowListingModal(true);
           }}
           onOpenReport={(targetType, prod) => {
+            if (!currentUser) {
+              setShowGoogleAuthModal(true);
+              return;
+            }
+            if (!ensureNotSuspended('檢舉商品')) return;
             setReportModalState({
               targetType,
               product: prod,
@@ -2288,31 +2551,54 @@ export function App() {
       {/* 3. Chat Drawer Modal (站內私訊與溝通) */}
       {showChatModal && currentUser && (
         <ChatDrawerModal
-          threads={chats}
+          threads={myChats}
           activeThreadId={activeChatThreadId}
           currentUser={currentUser}
-          allProducts={products}
+          allProducts={productsWithMyLikes}
           allUsers={users}
           initialView={chatInitialView}
           returnProduct={chatReturnProduct}
           pendingInquiryProduct={pendingInquiryProduct}
           onDismissPendingInquiry={() => setPendingInquiryProduct(null)}
           onSelectThread={(tid) => {
+            pruneEmptyChatThreads(tid);
             setActiveChatThreadId(tid);
             setChats((prev) =>
               prev.map((t) =>
-                t.id === tid && t.unreadCount > 0 ? { ...t, unreadCount: 0 } : t
+                t.id === tid && isThreadUnreadForUser(t, currentUser.id)
+                  ? { ...t, unreadCount: 0 }
+                  : t
               )
             );
           }}
           onDeleteThread={(tid) => {
-            setChats((prev) => prev.filter((t) => t.id !== tid));
+            // Per-user soft delete: hide only for currentUser without erasing the other party's history
+            const target = chats.find((t) => t.id === tid);
+            const msgCount = target ? target.messages.length : 0;
+            const prefix = `hidechat:${tid}:`;
+            const hideTag = `${prefix}${msgCount}`;
+            setUsers((prev) =>
+              prev.map((u) => {
+                if (u.id !== currentUser.id) return u;
+                const locs = (u.preferredLocations || []).filter(
+                  (x) => !x.startsWith(prefix)
+                );
+                return { ...u, preferredLocations: [...locs, hideTag] };
+              })
+            );
+            // Also clear own unread state if any
+            if (target && isThreadUnreadForUser(target, currentUser.id)) {
+              setChats((prev) =>
+                prev.map((t) => (t.id === tid ? { ...t, unreadCount: 0 } : t))
+              );
+            }
             if (activeChatThreadId === tid) {
               setActiveChatThreadId(null);
             }
-            showToast('✓ 已刪除該聊天室');
+            showToast('✓ 已從您的聊天室列表移除');
           }}
           onReturnToProduct={() => {
+            pruneEmptyChatThreads(null);
             const backProd = chatReturnProduct;
             setShowChatModal(false);
             setPendingInquiryProduct(null);
@@ -2322,6 +2608,7 @@ export function App() {
             }
           }}
           onClose={() => {
+            pruneEmptyChatThreads(null);
             const backProd = chatReturnProduct;
             setShowChatModal(false);
             setPendingInquiryProduct(null);
@@ -2352,10 +2639,16 @@ export function App() {
       {/* 4. Public Seller/User Profile Modal (瀏覽個人檔案與歷史評價) */}
       {inspectedUserId && (
         <UserProfileModal
-          user={users.find((u) => u.id === inspectedUserId) || users[0]}
-          allProducts={products}
+          user={
+            users.find((u) => u.id === inspectedUserId) ||
+            DELETED_USER_PLACEHOLDER
+          }
+          allProducts={productsWithMyLikes}
           onClose={() => setInspectedUserId(null)}
-          onSelectProduct={setSelectedProduct}
+          onSelectProduct={(prod) => {
+            setInspectedUserId(null);
+            setSelectedProduct(prod);
+          }}
         />
       )}
 
@@ -2619,12 +2912,21 @@ export function App() {
         </div>
       )}
 
-      {/* 7. Google OAuth Onboarding Modal (身分與暱稱設定) */}
-      {pendingGoogleUser && (
+      {/* 7. Google OAuth Onboarding Modal (身分與暱稱設定 — wait for cloud hydration to avoid duplicate emails) */}
+      {pendingGoogleUser && isCloudHydrated && (
         <div className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-[2px] flex items-center justify-center p-4">
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              const alreadyExists = users.find(
+                (u) => u.email.toLowerCase() === pendingGoogleUser.email.toLowerCase()
+              );
+              if (alreadyExists) {
+                setCurrentUserId(alreadyExists.id);
+                setPendingGoogleUser(null);
+                showToast(`✓ 歡迎回來，${alreadyExists.nickname}！`);
+                return;
+              }
               const nick = onboardNickname.trim() || pendingGoogleUser.name;
               const deptText =
                 onboardRole === 'student'

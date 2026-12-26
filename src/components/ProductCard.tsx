@@ -139,9 +139,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
         {/* Location & Seller Line */}
         <div className="flex items-center justify-between text-[11px] sm:text-xs text-ink-muted pt-0.5 gap-1">
-          <div className="flex items-center gap-1 truncate min-w-0" title={product.meetupLocations[0] || ''}>
+          <div className="flex items-center gap-1 truncate min-w-0" title={product.meetupLocations[0] || '校內面交'}>
             <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-csmu shrink-0" />
-            <span className="truncate">{product.meetupLocations[0].replace('一樓郵局前', '').replace('(學餐/宿舍門口)', '')}</span>
+            <span className="truncate">
+              {(product.meetupLocations[0] || '校內面交')
+                .replace('一樓郵局前', '')
+                .replace('(學餐/宿舍門口)', '')}
+            </span>
           </div>
 
           {seller && (
@@ -151,7 +155,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               className="flex items-center gap-1 hover:text-csmu transition-colors shrink-0"
               title="點擊查看賣家個人檔案與歷史評價"
             >
-              <span className="truncate max-w-[56px] sm:max-w-[80px]">{seller.name}</span>
+              <span className="truncate max-w-[56px] sm:max-w-[80px]">
+                {seller.nickname || seller.name}
+              </span>
               <span className="font-mono text-[10px] sm:text-[11px] text-amber-700 font-semibold">
                 {seller.ratingCount > 0 ? `${seller.ratingAvg.toFixed(1)}★` : '未評'}
               </span>

@@ -4,8 +4,33 @@ export interface SendEmailPayload {
   bodyText: string;
 }
 
+function isAllowedOrigin(headers?: Record<string, string | string[] | undefined>): boolean {
+  if (!headers) return false;
+  const fetchSite = headers['sec-fetch-site'];
+  if (fetchSite === 'same-origin') return true;
+  const originRaw = headers.origin || headers.referer || '';
+  const source = Array.isArray(originRaw) ? originRaw[0] : originRaw;
+  if (!source) return false;
+  try {
+    const host = new URL(source).hostname.toLowerCase();
+    return (
+      host === 'pickertw.com' ||
+      host.endsWith('.pickertw.com') ||
+      host.endsWith('.vercel.app') ||
+      host === 'localhost' ||
+      host === '127.0.0.1'
+    );
+  } catch {
+    return false;
+  }
+}
+
 export default async function handler(
-  req: { method?: string; body?: SendEmailPayload | string },
+  req: {
+    method?: string;
+    body?: SendEmailPayload | string;
+    headers?: Record<string, string | string[] | undefined>;
+  },
   res: {
     status: (code: number) => { json: (data: unknown) => void };
     setHeader?: (k: string, v: string) => void;
@@ -13,6 +38,10 @@ export default async function handler(
 ) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+
+  if (!isAllowedOrigin(req.headers)) {
+    return res.status(403).json({ sent: false, error: 'Forbidden origin' });
   }
 
   let payload: SendEmailPayload;
@@ -28,6 +57,12 @@ export default async function handler(
   const { to, subject, bodyText } = payload || {};
   if (!to || !subject || !bodyText) {
     return res.status(400).json({ error: 'Missing required fields: to, subject, bodyText' });
+  }
+  const cleanTo = String(to).trim();
+  const cleanSubject = String(subject).trim().slice(0, 200);
+  const cleanBody = String(bodyText).trim().slice(0, 5000);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanTo)) {
+    return res.status(400).json({ error: 'Invalid recipient email address' });
   }
 
   const apiKey = (globalThis as { process?: { env?: Record<string, string | undefined> } })
@@ -53,9 +88,9 @@ export default async function handler(
       },
       body: JSON.stringify({
         from: fromEmail,
-        to: [to],
-        subject,
-        text: bodyText,
+        to: [cleanTo],
+        subject: cleanSubject,
+        text: cleanBody,
       }),
     });
 

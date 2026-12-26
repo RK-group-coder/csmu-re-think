@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   ShieldCheck,
@@ -27,6 +27,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onSelectProduct,
 }) => {
   const [activeTab, setActiveTab] = useState<'selling' | 'sold' | 'reviews'>('selling');
+
+  useEffect(() => {
+    setActiveTab('selling');
+  }, [user.id]);
 
   const sellingProducts = allProducts.filter(
     (p) => p.sellerId === user.id && p.status === '上架中'
@@ -204,7 +208,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                         <span className="font-mono text-xs font-bold text-terracotta-dark">
                           {formatPrice(p.price)}
                         </span>
-                        <span className="text-[11px] text-ink-muted">{p.condition}</span>
                       </div>
                     </div>
                   </div>

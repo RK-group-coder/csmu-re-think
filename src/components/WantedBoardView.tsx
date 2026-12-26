@@ -119,14 +119,16 @@ export const WantedBoardView: React.FC<WantedBoardViewProps> = ({
 
         <button
           type="button"
+          disabled={currentUser?.accountStatus === '已停權'}
           onClick={() => {
             if (!currentUser) {
               onRequireLogin();
               return;
             }
+            if (currentUser.accountStatus === '已停權') return;
             setShowForm(!showForm);
           }}
-          className="px-4 py-2.5 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-sm font-bold flex items-center gap-2 shrink-0 shadow-sm transition-colors"
+          className="px-4 py-2.5 rounded-lg bg-csmu hover:bg-csmu-dark disabled:bg-stone-300 disabled:text-stone-500 disabled:cursor-not-allowed text-white text-sm font-bold flex items-center gap-2 shrink-0 shadow-sm transition-colors"
         >
           <Plus className="w-4 h-4" />
           <span>{showForm ? '收起發布表單' : '發布求購需求'}</span>

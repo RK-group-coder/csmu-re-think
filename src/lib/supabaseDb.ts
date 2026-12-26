@@ -83,7 +83,7 @@ export const productToRow = (p: Product): RowRecord => ({
   urgent_deadline: p.urgentDeadline ?? null,
   created_at: p.createdAt,
   likes: p.likes,
-  liked_by_me: Boolean(p.likedByMe),
+  liked_by_me: false,
   qa_list: p.qaList,
   college: p.college ?? null,
   department: p.department ?? null,
@@ -306,9 +306,9 @@ export const rowToAnnouncement = (r: RowRecord): AnnouncementBanner => {
 
 export async function fetchOrSeedTable<T extends { id: string }>(
   table: string,
-  defaults: T[],
+  _defaults: T[],
   fromRow: (r: RowRecord) => T,
-  toRow: (item: T) => RowRecord,
+  _toRow: (item: T) => RowRecord,
   siteId?: string
 ): Promise<T[] | null> {
   if (!supabase) return null;
@@ -324,17 +324,7 @@ export async function fetchOrSeedTable<T extends { id: string }>(
   if (data && data.length > 0) {
     return (data as RowRecord[]).map(fromRow);
   }
-  // Only seed initial demo data on the primary 'daqing' site when empty
-  if (siteId === 'daqing' && defaults.length > 0) {
-    const rows = defaults.map((item) => ({ ...toRow(item), site_id: siteId }));
-    const { error: seedErr } = await supabase
-      .from(table)
-      .upsert(rows, { onConflict: 'id' });
-    if (seedErr) {
-      console.error(`Supabase seed error (${table}):`, seedErr.message);
-    }
-    return defaults;
-  }
+  // Never resurrect deleted demo rows when a cloud table is genuinely empty
   return [];
 }
 

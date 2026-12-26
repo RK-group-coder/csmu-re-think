@@ -1,5 +1,4 @@
 import { CategoryId } from '../types';
-import { REFERENCE_TODAY } from '../data/csmuData';
 
 export interface ExpiryCheckResult {
   hasExpiry: boolean;
@@ -20,7 +19,8 @@ export function getExpiryStatus(expiryDate?: string): ExpiryCheckResult {
     };
   }
 
-  const today = new Date(`${REFERENCE_TODAY}T00:00:00`);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const target = new Date(`${expiryDate}T00:00:00`);
   const diffMs = target.getTime() - today.getTime();
   const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));

@@ -592,8 +592,33 @@ export async function runOpenAiEsgEstimation(payload: {
   };
 }
 
+function isAllowedOrigin(headers?: Record<string, string | string[] | undefined>): boolean {
+  if (!headers) return false;
+  const fetchSite = headers['sec-fetch-site'];
+  if (fetchSite === 'same-origin') return true;
+  const originRaw = headers.origin || headers.referer || '';
+  const source = Array.isArray(originRaw) ? originRaw[0] : originRaw;
+  if (!source) return false;
+  try {
+    const host = new URL(source).hostname.toLowerCase();
+    return (
+      host === 'pickertw.com' ||
+      host.endsWith('.pickertw.com') ||
+      host.endsWith('.vercel.app') ||
+      host === 'localhost' ||
+      host === '127.0.0.1'
+    );
+  } catch {
+    return false;
+  }
+}
+
 export default async function handler(
-  req: { method?: string; body?: unknown },
+  req: {
+    method?: string;
+    body?: unknown;
+    headers?: Record<string, string | string[] | undefined>;
+  },
   res: {
     status: (code: number) => { json: (data: unknown) => void };
     setHeader?: (name: string, value: string) => void;
@@ -605,6 +630,9 @@ export default async function handler(
   if (req.method !== 'POST') {
     return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
   }
+  if (!isAllowedOrigin(req.headers)) {
+    return res.status(403).json({ ok: false, error: 'Forbidden origin' });
+  }
 
   try {
     const body =
@@ -612,8 +640,8 @@ export default async function handler(
         ? (JSON.parse(req.body) as Record<string, unknown>)
         : ((req.body || {}) as Record<string, unknown>);
 
-    const title = String(body.title || '').trim();
-    const description = String(body.description || '').trim();
+    const title = String(body.title || '').trim().slice(0, 200);
+    const description = String(body.description || '').trim().slice(0, 2000);
     const imageUrl =
       typeof body.imageUrl === 'string' ? body.imageUrl.trim() : undefined;
     const extraImageUrls = Array.isArray(body.extraImageUrls)

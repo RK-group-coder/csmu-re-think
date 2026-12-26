@@ -60,7 +60,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const [questionInput, setQuestionInput] = useState('');
   const [replyInputs, setReplyInputs] = useState<Record<string, string>>({});
   const [selectedBuyerForSold, setSelectedBuyerForSold] = useState<string>(
-    product.reservedForUserId || 'u-2'
+    product.reservedForUserId ||
+      allUsers.find((u) => u.id !== product.sellerId)?.id ||
+      ''
   );
   const [showSoldConfirm, setShowSoldConfirm] = useState(false);
   const [minDelayDone, setMinDelayDone] = useState(false);
@@ -70,6 +72,12 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   useEffect(() => {
     setActiveImageIdx(0);
+    setShowSoldConfirm(false);
+    setSelectedBuyerForSold(
+      product.reservedForUserId ||
+        allUsers.find((u) => u.id !== product.sellerId)?.id ||
+        ''
+    );
     setMinDelayDone(false);
     setMainImgLoaded(!product.images || product.images.length === 0);
     if (scrollBodyRef.current) {
@@ -271,7 +279,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   >
                     {potentialBuyers.map((u) => (
                       <option key={u.id} value={u.id}>
-                        {u.name}（{formatDeptGrade(u.department)}）
+                        {u.nickname}（{formatDeptGrade(u.department)}）
                       </option>
                     ))}
                   </select>

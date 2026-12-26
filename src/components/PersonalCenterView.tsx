@@ -74,6 +74,13 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
   const [savedNotice, setSavedNotice] = useState(false);
   const avatarFileRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    setNicknameInput(currentUser.nickname);
+    setDeptInput(formatDeptGrade(currentUser.department));
+    setBioInput(currentUser.bio || '');
+    setAvatarInput(currentUser.avatar || '');
+  }, [currentUser.id]);
+
   const myProducts = allProducts.filter((p) => p.sellerId === currentUser.id);
   const filteredMyProducts =
     statusFilter === '全部'
@@ -90,7 +97,7 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
       const uploadedUrl = await uploadImageToSupabase(file, 'avatars');
       setAvatarInput(uploadedUrl);
       onUpdateProfile(
-        nicknameInput.trim() || currentUser.name,
+        nicknameInput.trim() || currentUser.nickname,
         deptInput.trim(),
         bioInput.trim() || undefined,
         uploadedUrl
@@ -108,7 +115,7 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     onUpdateProfile(
-      nicknameInput.trim() || currentUser.name,
+      nicknameInput.trim() || currentUser.nickname,
       deptInput.trim(),
       bioInput.trim() || undefined,
       avatarInput
@@ -302,7 +309,6 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
                           {formatPrice(prod.price)}
                         </span>
                         <span className="text-ink-faint">收藏數：{prod.likes}</span>
-                        <span className="text-ink-faint">問與答：{prod.qaList.length}</span>
                       </div>
                     </div>
                   </div>
@@ -314,7 +320,7 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
                         <button
                           key={st}
                           type="button"
-                          onClick={() => onChangeProductStatus(prod.id, st, 'u-2')}
+                          onClick={() => onChangeProductStatus(prod.id, st)}
                           className={`px-2.5 py-1.5 rounded text-xs font-semibold border transition-colors ${
                             prod.status === st
                               ? 'bg-csmu text-white border-csmu'
@@ -419,7 +425,7 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
                       onClick={() => {
                         setAvatarInput('');
                         onUpdateProfile(
-                          nicknameInput.trim() || currentUser.name,
+                          nicknameInput.trim() || currentUser.nickname,
                           deptInput.trim(),
                           bioInput.trim() || undefined,
                           ''

@@ -157,12 +157,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         </div>
 
         <div className="p-4 rounded-xl bg-paper-card border border-paper-border space-y-1">
-          <span className="text-xs text-ink-muted">首頁輪播公告</span>
+          <span className="text-xs text-ink-muted">首頁 16:9 橫幅</span>
           <div className="flex items-baseline justify-between">
             <span className="font-mono text-2xl font-bold text-ink">
-              {announcements.length}
+              {imageBanners.length}
             </span>
-            <span className="text-[11px] text-csmu font-semibold">即時發布生效</span>
+            <span className="text-[11px] text-csmu font-semibold">
+              {imageBanners.length > 0 ? '輪播展示中' : '未上架（已隱藏）'}
+            </span>
           </div>
         </div>
       </div>

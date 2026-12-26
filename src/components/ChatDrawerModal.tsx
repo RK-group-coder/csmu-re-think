@@ -78,9 +78,31 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
   const touchStartRef = useRef<{ x: number; y: number; id: string; lockedHorizontal: boolean } | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // Sort threads so unread messages automatically float to the top, then filter by search query
-  const sortedThreads = [...threads]
-    .sort((a, b) => (b.unreadCount > 0 ? 1 : 0) - (a.unreadCount > 0 ? 1 : 0))
+  // Helper: unread strictly means the OTHER party sent the latest message
+  const isThreadUnreadForMe = (t: ChatThread): boolean => {
+    if (t.unreadCount <= 0 || t.messages.length === 0) return false;
+    const lastMsg = t.messages[t.messages.length - 1];
+    return Boolean(lastMsg && lastMsg.senderId !== currentUser.id);
+  };
+
+  // Only display non-empty threads involving currentUser, strictly 1 per partner, unread first
+  const visibleThreads = (() => {
+    const seenPartners = new Set<string>();
+    const result: ChatThread[] = [];
+    for (const t of threads) {
+      if (t.messages.length === 0) continue;
+      if (t.buyerId !== currentUser.id && t.sellerId !== currentUser.id) continue;
+      const partner = t.buyerId === currentUser.id ? t.sellerId : t.buyerId;
+      if (seenPartners.has(partner)) continue;
+      seenPartners.add(partner);
+      result.push(t);
+    }
+    return result;
+  })();
+
+  // Sort threads so unread messages for ME automatically float to the top, then filter by search query
+  const sortedThreads = [...visibleThreads]
+    .sort((a, b) => (isThreadUnreadForMe(b) ? 1 : 0) - (isThreadUnreadForMe(a) ? 1 : 0))
     .filter((t) => {
       const q = chatSearchQuery.trim().toLowerCase();
       if (!q) return true;
@@ -89,7 +111,6 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
       const prod = allProducts.find((p) => p.id === t.productId);
       const haystack = [
         otherUser?.nickname || '',
-        otherUser?.name || '',
         otherUser?.department || '',
         prod?.title || '',
         ...t.messages.map((m) => m.text),
@@ -134,8 +155,26 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
     ? allUsers.find((u) => u.id === partnerId)
     : undefined;
 
-  const isSellerInActiveThread =
-    activeThread && activeThread.sellerId === currentUser.id;
+  const isSellerInActiveThread = Boolean(
+    activeProduct && activeProduct.sellerId === currentUser.id
+  );
+
+  const isActualTransactionParticipant = Boolean(
+    activeProduct &&
+      partnerUser &&
+      ((activeProduct.sellerId === currentUser.id &&
+        activeProduct.soldToUserId === partnerUser.id) ||
+        (activeProduct.soldToUserId === currentUser.id &&
+          activeProduct.sellerId === partnerUser.id))
+  );
+
+  const hasAlreadyReviewedProduct = Boolean(
+    activeProduct &&
+      partnerUser &&
+      partnerUser.reviews.some(
+        (r) => r.reviewerId === currentUser.id && r.productId === activeProduct.id
+      )
+  );
 
   const liveInputRisk = detectExternalLinkOrRisk(inputText);
 
@@ -171,7 +210,7 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
         {/* Top Bar */}
         <div className="px-4 sm:px-5 py-2.5 bg-paper border-b border-paper-border flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            {returnProduct && !mobileShowList ? (
+            {initialView === 'room' && returnProduct && !mobileShowList ? (
               <button
                 type="button"
                 onClick={() => onReturnToProduct?.()}
@@ -236,6 +275,20 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
               </>
             )}
           </div>
+
+          {!mobileShowList && partnerUser && !activeProduct && (
+            <button
+              type="button"
+              onClick={() =>
+                onOpenReportModal('私訊檢舉', undefined, partnerUser)
+              }
+              className="px-2 py-1 rounded text-[11px] sm:text-xs text-ink-muted hover:text-terracotta hover:bg-terracotta-light/50 flex items-center gap-1 shrink-0"
+              title="檢舉對話或爭議回報"
+            >
+              <Flag className="w-3.5 h-3.5" />
+              <span>檢舉/爭議</span>
+            </button>
+          )}
         </div>
 
         {/* Anti-Scam Persistent Banner */}
@@ -279,7 +332,7 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                 <span>
                   {chatSearchQuery.trim()
                     ? `搜尋結果 (${sortedThreads.length})`
-                    : `進行中的相談對話 (${threads.length})`}
+                    : `進行中的相談對話 (${visibleThreads.length})`}
                 </span>
               </div>
             </div>
@@ -298,7 +351,7 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                   const otherUser = allUsers.find((u) => u.id === otherId);
                   const lastMsg = t.messages[t.messages.length - 1];
                   const isSelected = activeThread?.id === t.id;
-                  const hasUnread = t.unreadCount > 0;
+                  const hasUnread = isThreadUnreadForMe(t);
                   const isSwiped = swipedThreadId === t.id;
                   const translateX =
                     dragState && dragState.id === t.id
@@ -465,9 +518,10 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
               mobileShowList ? 'hidden md:flex' : 'flex'
             } md:col-span-8 flex-col min-h-0 bg-paper-card`}
           >
-            {activeThread && activeProduct && partnerUser ? (
+            {activeThread && partnerUser ? (
               <>
-                {/* Pinned Product Snapshot Header */}
+                {/* Pinned Product Snapshot Header (optional if product still exists) */}
+                {activeProduct && (
                 <div className="p-2.5 sm:p-3.5 bg-paper border-b border-paper-border flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 shrink-0">
                   <div
                     onClick={() => onOpenProductDetail(activeProduct)}
@@ -522,18 +576,25 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                       </>
                     )}
 
-                    {activeProduct.status === '已售出' && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onOpenReviewModal(activeProduct, partnerUser, activeThread.id)
-                        }
-                        className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1 shrink-0"
-                      >
-                        <Star className="w-3.5 h-3.5 fill-current" />
-                        <span>給予評價</span>
-                      </button>
-                    )}
+                    {activeProduct.status === '已售出' &&
+                      isActualTransactionParticipant &&
+                      (hasAlreadyReviewedProduct ? (
+                        <span className="px-2.5 py-1 rounded bg-paper-muted text-ink-muted text-xs font-bold flex items-center gap-1 shrink-0">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-csmu" />
+                          <span>已完成評價</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenReviewModal(activeProduct, partnerUser, activeThread.id)
+                          }
+                          className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1 shrink-0"
+                        >
+                          <Star className="w-3.5 h-3.5 fill-current" />
+                          <span>給予評價</span>
+                        </button>
+                      ))}
 
                     <button
                       type="button"
@@ -552,6 +613,7 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                     </button>
                   </div>
                 </div>
+                )}
 
                 {/* Messages Stream */}
                 <div

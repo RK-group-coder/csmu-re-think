@@ -27,7 +27,6 @@ import {
   CSMU_COLLEGES_MAP,
   CSMU_MEETUP_LOCATIONS,
   ISBN_DATABASE,
-  REFERENCE_TODAY,
 } from '../data/csmuData';
 import { getExpiryStatus, isExpiryMandatory } from '../utils/helpers';
 
@@ -83,6 +82,7 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
   const [images, setImages] = useState<string[]>(
     initialProduct?.images?.length ? initialProduct.images : []
   );
+  const [uploadingImages, setUploadingImages] = useState(false);
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
 
   // Basic Fields
@@ -212,19 +212,25 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
   // Image Upload / Drag & Drop handlers
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
-    if (!files) return;
+    if (!files || files.length === 0) return;
     const selected = Array.from(files).slice(0, Math.max(0, 8 - images.length));
-    for (const file of selected) {
-      try {
-        const url = await uploadImageToSupabase(file, 'products');
-        if (url) {
-          setImages((prev) => (prev.length < 8 ? [...prev, url] : prev));
+    if (selected.length === 0) return;
+    setUploadingImages(true);
+    try {
+      for (const file of selected) {
+        try {
+          const url = await uploadImageToSupabase(file, 'products');
+          if (url) {
+            setImages((prev) => (prev.length < 8 ? [...prev, url] : prev));
+          }
+        } catch {
+          // ignore failed file
         }
-      } catch {
-        // ignore failed file
       }
+    } finally {
+      setUploadingImages(false);
+      e.target.value = '';
     }
-    e.target.value = '';
   };
 
   const handleDragStart = (idx: number) => {
@@ -277,11 +283,15 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
       setFormError('請填寫商品名稱');
       return;
     }
+    if (uploadingImages) {
+      setFormError('圖片仍在雲端上傳中，請稍候 1～2 秒再送出');
+      return;
+    }
     if (images.length === 0) {
       setFormError('請至少上傳 1 張商品圖片（最多 8 張）');
       return;
     }
-    if (price === '' || Number(price) < 0) {
+    if (price === '' || !Number.isFinite(Number(price)) || Number(price) < 0) {
       setFormError('請填寫有效的預售價（免費贈送請填 0）');
       return;
     }
@@ -348,7 +358,7 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
         <div className="px-4 sm:px-6 py-3 sm:py-4 bg-paper border-b border-paper-border flex items-center justify-between shrink-0">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-ink">
-              {initialProduct ? '編輯二手商品資訊' : '刊登二手商品 / 教科書 / 漂書物資'}
+              {initialProduct ? '編輯二手商品資訊' : '刊登二手商品 / 教科書'}
             </h2>
             <p className="text-[11px] sm:text-xs text-ink-muted">
               支援最多 8 張圖片拖曳排序與首圖設定；如物品有有效期限請註明
@@ -374,11 +384,12 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
               <div className="flex items-center gap-2">
                 <label className="px-3 py-1.5 rounded-lg bg-csmu text-white text-xs font-semibold cursor-pointer hover:bg-csmu-dark flex items-center gap-1.5">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>上傳圖片</span>
+                  <span>{uploadingImages ? '圖片上傳中...' : '上傳圖片'}</span>
                   <input
                     type="file"
                     accept="image/*"
                     multiple
+                    disabled={uploadingImages}
                     onChange={handleFileUpload}
                     className="hidden"
                   />
@@ -535,7 +546,7 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
                     </span>
                   </label>
                   <p className="text-[11px] text-ink-muted mt-0.5">
-                    系統基準日：{REFERENCE_TODAY}｜效期少於 30 天將自動顯示「即期警示標籤」
+                    系統基準日：{todayStr}｜效期少於 30 天將自動顯示「即期警示標籤」
                   </p>
                 </div>
 
@@ -546,32 +557,6 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
                   onChange={(e) => setExpiryDate(e.target.value)}
                   className="px-3 py-2 rounded-lg border border-paper-border bg-white text-sm font-mono text-ink"
                 />
-              </div>
-
-              {/* Quick test buttons for Expiry Date validation */}
-              <div className="flex flex-wrap items-center gap-2 text-xs pt-1">
-                <span className="text-ink-muted">快速測試效期檢核：</span>
-                <button
-                  type="button"
-                  onClick={() => setExpiryDate('2026-10-01')}
-                  className="px-2 py-0.5 rounded bg-red-100 text-red-900 border border-red-300 font-medium"
-                >
-                  測試「已過期 (2026-10-01)」阻擋
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setExpiryDate('2026-11-20')}
-                  className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-medium"
-                >
-                  測試「即期品 (剩 10 天)」自動標籤
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setExpiryDate('2027-08-15')}
-                  className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 font-medium"
-                >
-                  測試「正常效期 (2027-08-15)」
-                </button>
               </div>
 
               {/* Real-time Validation Feedback */}
@@ -769,10 +754,14 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={Boolean(expiryDate && expiryCheck.isExpired)}
+              disabled={uploadingImages || Boolean(expiryDate && expiryCheck.isExpired)}
               className="px-6 py-2.5 rounded-lg bg-csmu hover:bg-csmu-dark disabled:bg-stone-300 disabled:text-stone-500 text-white text-sm font-bold shadow-sm transition-colors"
             >
-              {initialProduct ? '儲存變更' : '確認上架商品'}
+              {uploadingImages
+                ? '圖片上傳中...'
+                : initialProduct
+                ? '儲存變更'
+                : '確認上架商品'}
             </button>
           </div>
         </form>
