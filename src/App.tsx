@@ -1523,11 +1523,21 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setShowAvatarMenu(!showAvatarMenu)}
-                  className="p-2 rounded-full border border-paper-border bg-paper hover:border-csmu text-ink hover:text-csmu transition-colors flex items-center justify-center"
+                  className={`${
+                    currentUser.avatar ? 'p-0 w-8 h-8 overflow-hidden' : 'p-2'
+                  } rounded-full border border-paper-border bg-paper hover:border-csmu text-ink hover:text-csmu transition-colors flex items-center justify-center`}
                   title={`${currentUser.name}（${currentUser.isGoogleVerified ? 'Google 已驗證' : '未驗證買家'}）`}
                   aria-label="個人帳號選單"
                 >
-                  <User className="w-4 h-4" />
+                  {currentUser.avatar ? (
+                    <img
+                      src={currentUser.avatar}
+                      alt={currentUser.nickname}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User className="w-4 h-4" />
+                  )}
                 </button>
               ) : (
                 <button
@@ -1793,11 +1803,11 @@ export function App() {
             {/* 5. Latest Listed Products Section (最新上架商品區 + 分類瀏覽與排序) */}
             <section id="home-products" className="space-y-3 sm:space-y-4 scroll-mt-20">
               {/* Inline Filter & Sort Panel (same as browse view) */}
-              <div className="p-3.5 sm:p-5 rounded-xl bg-paper-card border border-paper-border shadow-subtle space-y-3 sm:space-y-4">
-                <div className="flex items-center justify-between gap-2 border-b border-paper-border pb-2.5 sm:pb-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <SlidersHorizontal className="w-4 h-4 text-csmu shrink-0" />
-                    <h2 className="text-sm sm:text-base font-bold text-ink truncate">
+              <div className="p-2.5 sm:p-4 rounded-xl bg-paper-card border border-paper-border shadow-subtle space-y-2 sm:space-y-3">
+                <div className="flex items-center justify-between gap-2 border-b border-paper-border pb-1.5 sm:pb-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-csmu shrink-0" />
+                    <h2 className="text-xs sm:text-sm font-bold text-ink truncate">
                       最新上架與分類排序
                     </h2>
                   </div>
@@ -1805,27 +1815,27 @@ export function App() {
                   <button
                     type="button"
                     onClick={handleResetFilters}
-                    className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg border border-paper-border bg-paper hover:bg-paper-muted text-xs font-semibold text-ink-muted flex items-center gap-1 shrink-0"
+                    className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md border border-paper-border bg-paper hover:bg-paper-muted text-[11px] font-semibold text-ink-muted flex items-center gap-1 shrink-0"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
+                    <RotateCcw className="w-3 h-3" />
                     <span className="hidden sm:inline">重設所有篩選條件</span>
                     <span className="sm:hidden">重設</span>
                   </button>
                 </div>
 
                 {/* Row 1: Category Pills */}
-                <div className="space-y-1.5">
-                  <span className="text-xs font-bold text-ink-muted block">
+                <div className="space-y-1">
+                  <span className="text-[11px] font-bold text-ink-muted block">
                     1. 商品大分類：
                   </span>
-                  <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap gap-1.5 pb-0.5">
+                  <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap gap-1.5">
                     <button
                       type="button"
                       onClick={() => {
                         setSelectedCategory('all');
                         setSelectedSubCategory('全部');
                       }}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border shrink-0 transition-colors ${
+                      className={`px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-bold border shrink-0 transition-colors ${
                         selectedCategory === 'all'
                           ? 'bg-csmu text-white border-csmu'
                           : 'bg-paper text-ink border-paper-border hover:border-csmu'
@@ -1841,7 +1851,7 @@ export function App() {
                           setSelectedCategory(cat.id);
                           setSelectedSubCategory('全部');
                         }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border shrink-0 transition-colors ${
+                        className={`px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-bold border shrink-0 transition-colors ${
                           selectedCategory === cat.id
                             ? 'bg-csmu text-white border-csmu'
                             : 'bg-paper text-ink border-paper-border hover:border-csmu'
@@ -1854,16 +1864,16 @@ export function App() {
                 </div>
 
                 {/* Row 2: Sort & Quick Checkboxes */}
-                <div className="pt-2 border-t border-paper-border">
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 text-xs">
-                    <div className="flex items-center gap-2">
-                      <label className="text-xs font-bold text-ink-muted shrink-0">
+                <div className="pt-1.5 border-t border-paper-border">
+                  <div className="flex flex-wrap items-center gap-x-2.5 sm:gap-x-4 gap-y-1.5 text-[11px] sm:text-xs">
+                    <div className="flex items-center gap-1.5">
+                      <label className="text-[11px] font-bold text-ink-muted shrink-0">
                         2. 排序方式：
                       </label>
                       <select
                         value={sortBy}
                         onChange={(e) => setSortBy(e.target.value as SortOption)}
-                        className="px-3 py-1.5 rounded border border-csmu bg-csmu-light/40 text-xs font-bold text-csmu-dark"
+                        className="px-2 py-1 rounded border border-csmu bg-csmu-light/40 text-[11px] sm:text-xs font-bold text-csmu-dark"
                       >
                         <option value="random">預設隨機（收藏與急售優先）</option>
                         <option value="latest">從新到舊（最新上架）</option>
@@ -1873,7 +1883,7 @@ export function App() {
                       </select>
                     </div>
 
-                    <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-paper-border bg-paper hover:border-csmu font-semibold text-ink cursor-pointer transition-colors">
+                    <label className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-paper-border bg-paper hover:border-csmu font-semibold text-ink cursor-pointer transition-colors">
                       <input
                         type="checkbox"
                         checked={onlyNegotiable}
@@ -1885,12 +1895,12 @@ export function App() {
                             setOnlyUrgent(false);
                           }
                         }}
-                        className="w-[18px] h-[18px] rounded border-paper-border accent-csmu cursor-pointer"
+                        className="w-3.5 h-3.5 rounded border-paper-border accent-csmu cursor-pointer"
                       />
                       <span>僅看「可議價」</span>
                     </label>
 
-                    <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-paper-border bg-paper hover:border-csmu font-semibold text-csmu-dark cursor-pointer transition-colors">
+                    <label className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-paper-border bg-paper hover:border-csmu font-semibold text-csmu-dark cursor-pointer transition-colors">
                       <input
                         type="checkbox"
                         checked={onlyBookCrossingOrFree}
@@ -1902,12 +1912,12 @@ export function App() {
                             setOnlyUrgent(false);
                           }
                         }}
-                        className="w-[18px] h-[18px] rounded border-paper-border accent-csmu cursor-pointer"
+                        className="w-3.5 h-3.5 rounded border-paper-border accent-csmu cursor-pointer"
                       />
                       <span>僅看「免費商品」</span>
                     </label>
 
-                    <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-paper-border bg-paper hover:border-terracotta font-semibold text-terracotta-dark cursor-pointer transition-colors">
+                    <label className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-paper-border bg-paper hover:border-terracotta font-semibold text-terracotta-dark cursor-pointer transition-colors">
                       <input
                         type="checkbox"
                         checked={onlyUrgent}
@@ -1919,12 +1929,12 @@ export function App() {
                             setOnlyBookCrossingOrFree(false);
                           }
                         }}
-                        className="w-[18px] h-[18px] rounded border-paper-border accent-terracotta cursor-pointer"
+                        className="w-3.5 h-3.5 rounded border-paper-border accent-terracotta cursor-pointer"
                       />
                       <span>僅看「急售」</span>
                     </label>
 
-                    <span className="ml-auto font-mono text-ink-muted">
+                    <span className="ml-auto font-mono text-[11px] sm:text-xs text-ink-muted">
                       共篩選出 <strong className="text-ink">{filteredProducts.length}</strong> 件商品
                     </span>
                   </div>
@@ -2107,10 +2117,18 @@ export function App() {
               setShowListingModal(true);
             }}
             onOpenPublicProfile={(uid) => setInspectedUserId(uid)}
-            onUpdateProfile={(nickname, department, bio) => {
+            onUpdateProfile={(nickname, department, bio, avatar) => {
               setUsers((prev) =>
                 prev.map((u) =>
-                  u.id === currentUser.id ? { ...u, nickname, department, bio } : u
+                  u.id === currentUser.id
+                    ? {
+                        ...u,
+                        nickname,
+                        department,
+                        bio,
+                        avatar: avatar !== undefined ? avatar : u.avatar,
+                      }
+                    : u
                 )
               );
             }}
@@ -2277,6 +2295,7 @@ export function App() {
               reportedUser: users.find((u) => u.id === prod.sellerId),
             });
           }}
+          onOpenAntiFraud={() => setLegalDocType('antifraud')}
           onRequireLogin={() => setShowGoogleAuthModal(true)}
         />
       )}

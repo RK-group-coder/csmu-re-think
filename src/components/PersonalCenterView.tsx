@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Package,
   Heart,
@@ -11,6 +11,8 @@ import {
   Star,
   UserCheck,
   AlertCircle,
+  Camera,
+  User,
 } from 'lucide-react';
 import {
   ListingStatus,
@@ -18,6 +20,7 @@ import {
   UserProfile,
 } from '../types';
 import { formatPrice, formatDeptGrade } from '../utils/helpers';
+import { uploadImageToSupabase } from '../lib/supabase';
 import { ProductCard } from './ProductCard';
 
 interface PersonalCenterViewProps {
@@ -35,7 +38,7 @@ interface PersonalCenterViewProps {
   onEditProduct: (product: Product) => void;
   onOpenNewListing: () => void;
   onOpenPublicProfile: (userId: string) => void;
-  onUpdateProfile: (nickname: string, department: string, bio?: string) => void;
+  onUpdateProfile: (nickname: string, department: string, bio?: string, avatar?: string) => void;
   onToggleGoogleVerify: () => void;
 }
 
@@ -66,7 +69,10 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
   const [nicknameInput, setNicknameInput] = useState(currentUser.nickname);
   const [deptInput, setDeptInput] = useState(formatDeptGrade(currentUser.department));
   const [bioInput, setBioInput] = useState(currentUser.bio || '');
+  const [avatarInput, setAvatarInput] = useState(currentUser.avatar || '');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const avatarFileRef = useRef<HTMLInputElement | null>(null);
 
   const myProducts = allProducts.filter((p) => p.sellerId === currentUser.id);
   const filteredMyProducts =
@@ -76,12 +82,36 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
 
   const likedProducts = allProducts.filter((p) => p.likedByMe);
 
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingAvatar(true);
+    try {
+      const uploadedUrl = await uploadImageToSupabase(file, 'avatars');
+      setAvatarInput(uploadedUrl);
+      onUpdateProfile(
+        nicknameInput.trim() || currentUser.name,
+        deptInput.trim(),
+        bioInput.trim() || undefined,
+        uploadedUrl
+      );
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 2500);
+    } catch {
+      // ignore upload error
+    } finally {
+      setUploadingAvatar(false);
+      e.target.value = '';
+    }
+  };
+
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     onUpdateProfile(
       nicknameInput.trim() || currentUser.name,
       deptInput.trim(),
-      bioInput.trim() || undefined
+      bioInput.trim() || undefined,
+      avatarInput
     );
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2500);
@@ -91,32 +121,45 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
     <section className="space-y-6">
       {/* Top Personal Summary Bar */}
       <div className="p-6 rounded-xl bg-paper-card border border-paper-border flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-bold text-ink">{currentUser.nickname}</h2>
-            <span className="text-xs font-mono text-ink-muted">
-              ({currentUser.email}｜{currentUser.studentIdMasked})
-            </span>
-          </div>
-          <p className="text-xs text-ink-muted">{formatDeptGrade(currentUser.department)}</p>
-          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            {currentUser.isGoogleVerified ? (
-              <span className="px-2.5 py-0.5 rounded bg-csmu-light text-csmu text-xs font-bold flex items-center gap-1">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                已完成 Google 帳號驗證
-              </span>
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-paper-border bg-paper-muted flex items-center justify-center shrink-0">
+            {currentUser.avatar ? (
+              <img
+                src={currentUser.avatar}
+                alt={currentUser.nickname}
+                className="w-full h-full object-cover"
+              />
             ) : (
-              <span className="px-2.5 py-0.5 rounded bg-amber-100 text-amber-900 text-xs font-bold flex items-center gap-1">
-                <AlertCircle className="w-3.5 h-3.5" />
-                尚未完成 Google 驗證（目前僅具買家瀏覽權限）
-              </span>
+              <User className="w-6 h-6 text-ink-faint" />
             )}
-            <span className="px-2.5 py-0.5 rounded bg-paper border border-paper-border text-xs font-mono">
-              評價：
-              {currentUser.ratingCount > 0
-                ? `${currentUser.ratingAvg.toFixed(1)} ★ (${currentUser.ratingCount}則)`
-                : '未評分'}
-            </span>
+          </div>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-bold text-ink">{currentUser.nickname}</h2>
+              <span className="text-xs font-mono text-ink-muted">
+                ({currentUser.email}｜{currentUser.studentIdMasked})
+              </span>
+            </div>
+            <p className="text-xs text-ink-muted">{formatDeptGrade(currentUser.department)}</p>
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              {currentUser.isGoogleVerified ? (
+                <span className="px-2.5 py-0.5 rounded bg-csmu-light text-csmu text-xs font-bold flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  已完成 Google 帳號驗證
+                </span>
+              ) : (
+                <span className="px-2.5 py-0.5 rounded bg-amber-100 text-amber-900 text-xs font-bold flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  尚未完成 Google 驗證（目前僅具買家瀏覽權限）
+                </span>
+              )}
+              <span className="px-2.5 py-0.5 rounded bg-paper border border-paper-border text-xs font-mono">
+                評價：
+                {currentUser.ratingCount > 0
+                  ? `${currentUser.ratingAvg.toFixed(1)} ★ (${currentUser.ratingCount}則)`
+                  : '未評分'}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -334,6 +377,71 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
             className="lg:col-span-6 p-5 rounded-xl bg-paper-card border border-paper-border space-y-4"
           >
             <h3 className="text-base font-bold text-ink">個人檔案設定</h3>
+
+            {/* Circular Avatar Upload */}
+            <div className="flex items-center gap-4 pb-1">
+              <button
+                type="button"
+                onClick={() => avatarFileRef.current?.click()}
+                disabled={uploadingAvatar}
+                className="relative group w-20 h-20 rounded-full overflow-hidden border-2 border-paper-border hover:border-csmu bg-paper-muted flex items-center justify-center shrink-0 transition-colors"
+                title="點擊上傳圓形頭像"
+              >
+                {avatarInput ? (
+                  <img
+                    src={avatarInput}
+                    alt="個人頭像預覽"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <User className="w-8 h-8 text-ink-faint" />
+                )}
+                <div className="absolute inset-0 bg-ink/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                  <Camera className="w-5 h-5 text-white" />
+                </div>
+              </button>
+
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold text-ink">個人頭像（圓形顯示）</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={uploadingAvatar}
+                    onClick={() => avatarFileRef.current?.click()}
+                    className="px-3 py-1.5 rounded-lg border border-csmu bg-csmu-light/60 hover:bg-csmu hover:text-white text-csmu text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-60"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>{uploadingAvatar ? '上傳中...' : avatarInput ? '更換頭像' : '上傳頭像'}</span>
+                  </button>
+                  {avatarInput && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAvatarInput('');
+                        onUpdateProfile(
+                          nicknameInput.trim() || currentUser.name,
+                          deptInput.trim(),
+                          bioInput.trim() || undefined,
+                          ''
+                        );
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg text-xs text-ink-muted hover:text-terracotta transition-colors"
+                    >
+                      移除頭像
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-ink-faint">支援 JPG / PNG，建議正方形圖片</p>
+              </div>
+
+              <input
+                ref={avatarFileRef}
+                type="file"
+                accept="image/*"
+                onChange={handleAvatarFileChange}
+                className="hidden"
+              />
+            </div>
 
             <div>
               <label className="block text-xs font-bold text-ink mb-1">

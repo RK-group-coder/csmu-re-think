@@ -11,6 +11,7 @@ import {
   Edit3,
   Sparkles,
   ExternalLink,
+  User,
 } from 'lucide-react';
 import { ListingStatus, Product, UserProfile } from '../types';
 import { formatPrice, formatDeptGrade, getExpiryStatus } from '../utils/helpers';
@@ -32,6 +33,7 @@ interface ProductDetailModalProps {
   onChangeStatus: (productId: string, newStatus: ListingStatus, soldToBuyerId?: string) => void;
   onEditProduct: (product: Product) => void;
   onOpenReport: (targetType: '商品檢舉', product: Product) => void;
+  onOpenAntiFraud: () => void;
   onRequireLogin: () => void;
 }
 
@@ -51,6 +53,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   onChangeStatus,
   onEditProduct,
   onOpenReport,
+  onOpenAntiFraud,
   onRequireLogin,
 }) => {
   const [activeImageIdx, setActiveImageIdx] = useState(0);
@@ -125,22 +128,70 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-paper flex flex-col overflow-hidden">
+      {/* Persistent Anti-Scam Top Strip (Always visible while scrolling product page) */}
+      <div className="bg-ink text-paper-card text-[11px] sm:text-xs py-1.5 sm:py-2 px-3 sm:px-4 border-b border-stone-800 shrink-0">
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <span className="px-1.5 sm:px-2 py-0.5 rounded bg-terracotta text-white font-bold text-[10px] sm:text-[11px] shrink-0">
+              防詐
+            </span>
+            <span className="text-stone-200 truncate">
+              <span className="sm:hidden">請謹慎點擊外部連結・建議校內地點交易</span>
+              <span className="hidden sm:inline">
+                請謹慎點擊外部點數卡或假賣貨便實名認證連結！建議選擇校內地點交易。
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={onOpenAntiFraud}
+              className="underline text-amber-300 hover:text-amber-200 font-semibold shrink-0"
+            >
+              防詐騙宣導
+            </button>
+          </div>
+        </div>
+      </div>
+
       {/* Full-Page Top Navigation Bar */}
       <header className="bg-paper-card/95 backdrop-blur-sm border-b border-paper-border shrink-0">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 -ml-1.5 rounded-lg text-ink hover:bg-paper-muted flex items-center gap-1.5 transition-colors"
-            aria-label="返回"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 -ml-1.5 rounded-lg text-ink hover:bg-paper-muted flex items-center transition-colors shrink-0"
+              aria-label="返回"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenSellerProfile(seller.id)}
+              className="flex items-center gap-2 min-w-0 group text-left"
+              title="查看賣家個人檔案"
+            >
+              <div className="w-7 h-7 rounded-full overflow-hidden border border-paper-border bg-paper-muted flex items-center justify-center shrink-0">
+                {seller.avatar ? (
+                  <img
+                    src={seller.avatar}
+                    alt={seller.nickname}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <User className="w-4 h-4 text-ink-faint" />
+                )}
+              </div>
+              <span className="text-xs sm:text-sm font-bold text-ink group-hover:text-csmu truncate transition-colors">
+                {seller.nickname}
+              </span>
+            </button>
+          </div>
 
           <button
             type="button"
             onClick={() => onOpenReport('商品檢舉', product)}
-            className="px-2.5 py-1.5 rounded text-xs font-medium text-ink-muted hover:text-terracotta hover:bg-terracotta-light/60 flex items-center gap-1 transition-colors"
+            className="px-2.5 py-1.5 rounded text-xs font-medium text-ink-muted hover:text-terracotta hover:bg-terracotta-light/60 flex items-center gap-1 transition-colors shrink-0"
             title="檢舉違規商品"
           >
             <Flag className="w-3.5 h-3.5" />
@@ -449,7 +500,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   >
                     <MessageSquare className="w-4 h-4" />
                     <span>
-                      {isMyProduct ? '查看此商品的買家私訊紀錄' : '一鍵私訊賣家相談（自動帶入商品圖與價格）'}
+                      {isMyProduct ? '查看此商品的買家私訊紀錄' : '一鍵私訊賣家相談'}
                     </span>
                   </button>
                 )}
@@ -491,16 +542,29 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             <h3 className="text-sm font-bold text-ink">賣家資訊及其他商品：</h3>
             <div className="p-5 rounded-xl bg-paper border border-paper-border space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-paper-border">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-base font-bold text-ink">{seller.nickname}</h3>
-                  {seller.accountStatus === '警告中' && (
-                    <span className="px-2 py-0.5 rounded bg-amber-200 text-amber-900 text-[11px] font-bold">
-                      曾有未守時紀錄
-                    </span>
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-full overflow-hidden border border-paper-border bg-paper-muted flex items-center justify-center shrink-0">
+                  {seller.avatar ? (
+                    <img
+                      src={seller.avatar}
+                      alt={seller.nickname}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User className="w-5 h-5 text-ink-faint" />
                   )}
                 </div>
-                <p className="text-xs text-ink-muted">{formatDeptGrade(seller.department)}</p>
+                <div className="space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-bold text-ink">{seller.nickname}</h3>
+                    {seller.accountStatus === '警告中' && (
+                      <span className="px-2 py-0.5 rounded bg-amber-200 text-amber-900 text-[11px] font-bold">
+                        曾有未守時紀錄
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-ink-muted">{formatDeptGrade(seller.department)}</p>
+                </div>
               </div>
 
               {/* Rating Summary & Profile Link */}
@@ -538,8 +602,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 <h4 className="text-xs font-bold text-ink-muted">
                   賣家其他在售商品（共 {sellerOtherProducts.length} 件，可一起約面交省時）：
                 </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {sellerOtherProducts.slice(0, 3).map((other) => (
+                <div className="flex overflow-x-auto no-scrollbar gap-2.5 pb-1">
+                  {sellerOtherProducts.map((other) => (
                     <button
                       key={other.id}
                       type="button"
@@ -547,20 +611,26 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         setActiveImageIdx(0);
                         onSelectProduct(other);
                       }}
-                      className="p-2.5 rounded-lg bg-paper-card border border-paper-border hover:border-csmu flex items-center gap-3 text-left transition-colors"
+                      className="w-32 sm:w-36 shrink-0 rounded-lg bg-paper-card border border-paper-border hover:border-csmu overflow-hidden text-left transition-colors flex flex-col"
                     >
-                      <img
-                        src={other.images[0]}
-                        alt={other.title}
-                        className="w-12 h-12 rounded object-cover shrink-0 border border-paper-border"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold text-ink truncate">{other.title}</p>
-                        <div className="flex items-center justify-between mt-1">
-                          <span className="font-mono text-xs font-bold text-terracotta-dark">
+                      <div className="w-full aspect-square bg-paper-muted overflow-hidden border-b border-paper-border">
+                        <img
+                          src={other.images[0]}
+                          alt={other.title}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="p-2 space-y-1">
+                        <p className="text-[11px] font-semibold text-ink truncate">
+                          {other.title}
+                        </p>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-mono text-xs font-bold text-terracotta-dark truncate">
                             {formatPrice(other.price)}
                           </span>
-                          <span className="text-[11px] text-ink-faint">{other.status}</span>
+                          <span className="text-[10px] text-ink-faint shrink-0">
+                            {other.status}
+                          </span>
                         </div>
                       </div>
                     </button>

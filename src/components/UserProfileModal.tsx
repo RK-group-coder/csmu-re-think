@@ -8,6 +8,7 @@ import {
   Package,
   AlertTriangle,
   MessageSquare,
+  User,
 } from 'lucide-react';
 import { Product, UserProfile } from '../types';
 import { formatPrice, formatDeptGrade } from '../utils/helpers';
@@ -54,20 +55,33 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
         {/* Profile Hero */}
         <div className="p-6 bg-paper-card border-b border-paper-border space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-bold text-ink">{user.nickname}</h2>
+            <div className="flex items-center gap-3.5">
+              <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-paper-border bg-paper-muted flex items-center justify-center shrink-0">
+                {user.avatar ? (
+                  <img
+                    src={user.avatar}
+                    alt={user.nickname}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <User className="w-6 h-6 text-ink-faint" />
+                )}
               </div>
-              <p className="text-xs text-ink-muted">{formatDeptGrade(user.department)}</p>
-
-              {user.accountStatus !== '正常' && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <span className="px-2.5 py-0.5 rounded bg-red-100 text-red-900 border border-red-300 text-xs font-bold flex items-center gap-1">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    帳號狀態：{user.accountStatus}
-                  </span>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-bold text-ink">{user.nickname}</h2>
                 </div>
-              )}
+                <p className="text-xs text-ink-muted">{formatDeptGrade(user.department)}</p>
+
+                {user.accountStatus !== '正常' && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="px-2.5 py-0.5 rounded bg-red-100 text-red-900 border border-red-300 text-xs font-bold flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      帳號狀態：{user.accountStatus}
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Rating Box */}

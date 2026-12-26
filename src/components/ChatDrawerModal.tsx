@@ -12,6 +12,7 @@ import {
   MessageSquare,
   Star,
   ArrowLeft,
+  User,
 } from 'lucide-react';
 import { ChatThread, ListingStatus, Product, UserProfile } from '../types';
 import { QUICK_CHAT_PHRASES } from '../data/csmuData';
@@ -172,7 +173,6 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
           >
             <div className="p-3 border-b border-paper-border text-xs font-bold text-ink-muted flex items-center justify-between">
               <span>進行中的相談對話 ({threads.length})</span>
-              <span className="md:hidden text-[11px] text-csmu">點擊任一對話進入</span>
             </div>
 
             {threads.length === 0 ? (
@@ -182,7 +182,6 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
             ) : (
               <div className="divide-y divide-paper-border">
                 {threads.map((t) => {
-                  const prod = allProducts.find((p) => p.id === t.productId);
                   const otherId =
                     t.buyerId === currentUser.id ? t.sellerId : t.buyerId;
                   const otherUser = allUsers.find((u) => u.id === otherId);
@@ -197,19 +196,23 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                         onSelectThread(t.id);
                         setMobileShowList(false);
                       }}
-                      className={`w-full p-3.5 text-left flex items-start gap-3 transition-colors ${
+                      className={`w-full p-3.5 text-left flex items-center gap-3 transition-colors ${
                         isSelected
                           ? 'bg-csmu-light/70 border-l-4 border-l-csmu'
                           : 'hover:bg-paper-muted/70'
                       }`}
                     >
-                      {prod && (
-                        <img
-                          src={prod.images[0]}
-                          alt={prod.title}
-                          className="w-12 h-12 rounded object-cover border border-paper-border shrink-0"
-                        />
-                      )}
+                      <div className="w-11 h-11 rounded-full overflow-hidden border border-paper-border bg-paper-muted flex items-center justify-center shrink-0">
+                        {otherUser?.avatar ? (
+                          <img
+                            src={otherUser.avatar}
+                            alt={otherUser.nickname || otherUser.name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <User className="w-5 h-5 text-ink-faint" />
+                        )}
+                      </div>
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex items-center justify-between gap-1">
                           <span className="text-xs font-bold text-ink truncate">
