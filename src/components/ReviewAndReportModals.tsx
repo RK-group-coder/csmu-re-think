@@ -73,6 +73,7 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
   // Dispute fields (未完成交易 / 守時紀錄)
   const [disputeType, setDisputeType] = useState<string>('放鳥 / 未到（約定時間未出現）');
   const [disputeNote, setDisputeNote] = useState<string>('');
+  const [showReviewConfirm, setShowReviewConfirm] = useState<boolean>(false);
 
   const hasProductContext = Boolean(product && onSubmitDisputeReport);
   const roleLabel: '買家評價賣家' | '賣家評價買家' | '會員誠信評價' = product
@@ -81,20 +82,27 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
       : '買家評價賣家'
     : '會員誠信評價';
 
+  const finalCommentPreview = comment.trim() || '交易互動良好，推薦！';
+
+  const handleConfirmReviewSubmit = () => {
+    onSubmitReview(
+      targetUser.id,
+      product?.id || '',
+      product?.title || '',
+      rating,
+      finalCommentPreview,
+      [],
+      roleLabel,
+      reviewImages
+    );
+    setShowReviewConfirm(false);
+    onClose();
+  };
+
   const handleReviewSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (mode === 'review' || !hasProductContext) {
-      onSubmitReview(
-        targetUser.id,
-        product?.id || '',
-        product?.title || '',
-        rating,
-        comment.trim() || '交易互動良好，推薦！',
-        [],
-        roleLabel,
-        reviewImages
-      );
-      onClose();
+      setShowReviewConfirm(true);
     } else if (product && onSubmitDisputeReport) {
       const reasonMap: ReportReason = disputeType.includes('放鳥')
         ? '放鳥 / 未到 / 詐騙行為'
@@ -167,7 +175,7 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
               評價對象：{targetUser.nickname}
             </p>
             <p className="text-[11px] text-ink-muted">
-              {roleLabel}・每個帳號對同一帳號僅限評論一次；若涉及惡意毀謗或洗負評，對方可檢舉並由管理員移除。
+              每個帳號對同一帳號僅限評論一次；若涉及惡意毀謗或洗負評，對方可檢舉並由管理員移除。
             </p>
           </div>
 
@@ -178,16 +186,16 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
                 <label className="block text-xs font-bold text-ink">
                   給予信用積分 (1 ~ 5 分) *
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
                   {[1, 2, 3, 4, 5].map((star) => (
                     <button
                       key={star}
                       type="button"
                       onClick={() => setRating(star)}
-                      className="p-1.5 rounded-lg hover:bg-amber-50 transition-colors"
+                      className="p-1 sm:p-1.5 rounded-lg hover:bg-amber-50 transition-colors"
                     >
                       <Star
-                        className={`w-7 h-7 ${
+                        className={`w-6 h-6 sm:w-7 sm:h-7 ${
                           star <= rating
                             ? 'text-amber-500 fill-amber-500'
                             : 'text-stone-300'
@@ -195,7 +203,7 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
                       />
                     </button>
                   ))}
-                  <span className="ml-2 font-mono text-sm font-bold text-amber-800">
+                  <span className="ml-1.5 font-mono text-xs sm:text-sm font-bold text-amber-800 whitespace-nowrap">
                     信用積分 {rating}.0 分
                   </span>
                 </div>
@@ -339,6 +347,87 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
           </div>
         </form>
       </div>
+
+      {/* Double-Confirmation Overlay before Publishing Review */}
+      {showReviewConfirm && (
+        <div
+          className="fixed inset-0 z-[70] bg-ink/65 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setShowReviewConfirm(false)}
+        >
+          <div
+            className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-5 h-5 text-terracotta shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <h4 className="text-base font-bold text-ink">
+                  再次確認：送出信用積分評價？
+                </h4>
+                <p className="text-xs text-ink-muted">
+                  每個帳號對同一對象僅限評價一次，送出後將立即公開顯示且無法自行修改。
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-lg bg-paper border border-paper-border text-xs space-y-1.5">
+              <p className="text-ink-muted">
+                評價對象：<strong className="text-ink">{targetUser.nickname}</strong>
+              </p>
+              <div className="flex items-center gap-1.5">
+                <span className="text-ink-muted">信用積分：</span>
+                <span className="inline-flex items-center gap-0.5">
+                  {[1, 2, 3, 4, 5].map((st) => (
+                    <Star
+                      key={st}
+                      className={`w-3.5 h-3.5 ${
+                        st <= rating
+                          ? 'text-amber-500 fill-amber-500'
+                          : 'text-stone-300'
+                      }`}
+                    />
+                  ))}
+                </span>
+                <span className="font-mono font-bold text-amber-800">
+                  {rating}.0 分
+                </span>
+              </div>
+              <p className="text-ink bg-paper-card p-2 rounded border border-paper-border leading-relaxed">
+                「{finalCommentPreview}」
+              </p>
+              {reviewImages.length > 0 && (
+                <p className="text-[11px] text-ink-muted">
+                  附加照片：{reviewImages.length} 張
+                </p>
+              )}
+            </div>
+
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950 leading-relaxed space-y-1">
+              <p className="font-bold">⚠️ 誠信評價聲明</p>
+              <p>
+                請確認上述評價皆為真實客觀之互動經驗。<strong>如有不實內容、惡意毀謗或蓄意洗負評，對方可以向平台檢舉此則評論</strong>，經管理員審核屬實將移除評論，並對違規帳號記警告或停權處分。
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowReviewConfirm(false)}
+                className="px-4 py-2 rounded-lg border border-paper-border bg-paper hover:bg-paper-muted text-xs font-semibold text-ink-muted hover:text-ink transition-colors"
+              >
+                返回修改
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmReviewSubmit}
+                className="px-4 py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs font-bold transition-colors"
+              >
+                確認送出評價
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

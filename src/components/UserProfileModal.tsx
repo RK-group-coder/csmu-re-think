@@ -348,9 +348,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                         {rev.reviewerDept && (
                           <span className="text-ink-muted">({rev.reviewerDept})</span>
                         )}
-                        <span className="px-2 py-0.5 rounded bg-paper-dark text-ink text-[10px] font-semibold">
-                          {rev.role}
-                        </span>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-ink-faint">{rev.createdAt}</span>
@@ -410,19 +407,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                               className="w-full h-full object-cover"
                             />
                           </a>
-                        ))}
-                      </div>
-                    )}
-
-                    {rev.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {rev.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="px-2 py-0.5 rounded bg-csmu-light text-csmu text-[11px] font-medium"
-                          >
-                            #{tag}
-                          </span>
                         ))}
                       </div>
                     )}
