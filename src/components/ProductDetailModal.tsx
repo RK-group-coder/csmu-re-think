@@ -12,6 +12,8 @@ import {
   Sparkles,
   ExternalLink,
   User,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { ListingStatus, Product, UserProfile } from '../types';
 import { formatPrice, formatDeptGrade, getExpiryStatus, getUserRatingStats } from '../utils/helpers';
@@ -68,7 +70,29 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const [minDelayDone, setMinDelayDone] = useState(false);
   const [mainImgLoaded, setMainImgLoaded] = useState(false);
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+  const galleryRef = useRef<HTMLDivElement | null>(null);
   const mainImgRef = useRef<HTMLImageElement | null>(null);
+
+  const scrollToImage = (idx: number) => {
+    const clamped = Math.max(0, Math.min(idx, product.images.length - 1));
+    setActiveImageIdx(clamped);
+    if (galleryRef.current) {
+      galleryRef.current.scrollTo({
+        left: clamped * galleryRef.current.clientWidth,
+        behavior: 'smooth',
+      });
+    }
+  };
+
+  const handleGalleryScroll = () => {
+    const el = galleryRef.current;
+    if (!el || el.clientWidth === 0) return;
+    const nextIdx = Math.round(el.scrollLeft / el.clientWidth);
+    const clamped = Math.max(0, Math.min(nextIdx, product.images.length - 1));
+    if (clamped !== activeImageIdx) {
+      setActiveImageIdx(clamped);
+    }
+  };
 
   useEffect(() => {
     setActiveImageIdx(0);
@@ -82,6 +106,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     setMainImgLoaded(!product.images || product.images.length === 0);
     if (scrollBodyRef.current) {
       scrollBodyRef.current.scrollTop = 0;
+    }
+    if (galleryRef.current) {
+      galleryRef.current.scrollLeft = 0;
     }
 
     const minTimer = window.setTimeout(() => {
@@ -311,16 +338,54 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Left Column: Image Gallery (5 cols) */}
             <div className="lg:col-span-5 space-y-3">
-              <div className="relative aspect-[4/3] rounded-lg overflow-hidden bg-paper-muted border border-paper-border">
-                <img
-                  ref={mainImgRef}
-                  src={product.images[activeImageIdx] || product.images[0]}
-                  alt={product.title}
-                  onLoad={() => setMainImgLoaded(true)}
-                  onError={() => setMainImgLoaded(true)}
-                  className="w-full h-full object-cover"
-                />
-                <span className="absolute bottom-3 right-3 px-2 py-0.5 rounded bg-ink/80 text-white text-xs font-mono">
+              <div className="relative aspect-[4/3] rounded-lg overflow-hidden bg-paper-muted border border-paper-border group">
+                {/* Swipeable Horizontal Scroll-Snap Track (手機支援原生左右滑動切換) */}
+                <div
+                  ref={galleryRef}
+                  onScroll={handleGalleryScroll}
+                  className="w-full h-full flex overflow-x-auto snap-x snap-mandatory overscroll-x-contain no-scrollbar"
+                >
+                  {product.images.map((imgUrl, idx) => (
+                    <div
+                      key={idx}
+                      className="w-full h-full shrink-0 snap-start snap-always"
+                    >
+                      <img
+                        ref={idx === 0 ? mainImgRef : undefined}
+                        src={imgUrl}
+                        alt={`${product.title} (${idx + 1}/${product.images.length})`}
+                        onLoad={idx === 0 ? () => setMainImgLoaded(true) : undefined}
+                        onError={idx === 0 ? () => setMainImgLoaded(true) : undefined}
+                        draggable={false}
+                        className="w-full h-full object-cover select-none"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Prev / Next Arrows */}
+                {product.images.length > 1 && activeImageIdx > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => scrollToImage(activeImageIdx - 1)}
+                    aria-label="上一張圖片"
+                    className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/55 hover:bg-black/75 text-white items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                )}
+                {product.images.length > 1 && activeImageIdx < product.images.length - 1 && (
+                  <button
+                    type="button"
+                    onClick={() => scrollToImage(activeImageIdx + 1)}
+                    aria-label="下一張圖片"
+                    className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/55 hover:bg-black/75 text-white items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                )}
+
+                <span className="pointer-events-none absolute bottom-3 right-3 px-2 py-0.5 rounded bg-ink/80 text-white text-xs font-mono">
                   {activeImageIdx + 1} / {product.images.length}
                 </span>
               </div>
@@ -332,7 +397,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => setActiveImageIdx(idx)}
+                      onClick={() => scrollToImage(idx)}
                       className={`relative w-16 h-16 rounded overflow-hidden border-2 shrink-0 transition-all ${
                         activeImageIdx === idx
                           ? 'border-csmu ring-2 ring-csmu/20'

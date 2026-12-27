@@ -23,7 +23,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   return (
     <article
       onClick={() => onSelect(product)}
-      className={`group bg-paper-card border border-paper-border rounded-xl sm:rounded-lg overflow-hidden transition-all duration-150 cursor-pointer flex flex-col justify-between ${
+      className={`group bg-paper-card/88 border border-paper-border rounded-xl sm:rounded-lg overflow-hidden transition-all duration-150 cursor-pointer flex flex-col justify-between ${
         isUnavailable
           ? 'opacity-70 grayscale-[35%]'
           : 'hover:border-csmu hover:shadow-card'

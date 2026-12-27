@@ -1627,6 +1627,19 @@ export function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-paper text-ink pb-20 md:pb-0">
+      {/* Fixed Center Brand Logo Watermark (背景中央固定大尺寸拾物所浮水印) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none select-none fixed inset-0 z-0 flex items-center justify-center overflow-hidden mix-blend-multiply"
+      >
+        <img
+          src="/logo.png"
+          alt=""
+          draggable={false}
+          className="w-[74vw] max-w-[340px] sm:w-[400px] sm:max-w-none md:w-[460px] aspect-square rounded-full object-cover invert contrast-125 opacity-[0.10]"
+        />
+      </div>
+
       {/* Sticky Top Wrapper: Anti-Scam Strip + Main Header */}
       <div className="sticky top-0 z-30">
         {/* Persistent Anti-Scam & Campus Identity Top Strip */}
@@ -1976,7 +1989,7 @@ export function App() {
       )}
 
       {/* Main Content Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-6 space-y-5 sm:space-y-8">
+      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-6 space-y-5 sm:space-y-8">
         {/* ==================== VIEW 1: HOME (首頁) ==================== */}
         {activeView === 'home' && (
           <>
@@ -2029,7 +2042,7 @@ export function App() {
             {/* 5. Latest Listed Products Section (最新上架商品區 + 分類瀏覽與排序) */}
             <section id="home-products" className="space-y-3 sm:space-y-4 scroll-mt-20">
               {/* Inline Filter & Sort Panel (same as browse view) */}
-              <div className="p-2.5 sm:p-4 rounded-xl bg-paper-card border border-paper-border shadow-subtle space-y-2 sm:space-y-3">
+              <div className="p-2.5 sm:p-4 rounded-xl bg-paper-card/85 backdrop-blur-[1px] border border-paper-border shadow-subtle space-y-2 sm:space-y-3">
                 <div className="flex items-center justify-between gap-2 border-b border-paper-border pb-1.5 sm:pb-2">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <SlidersHorizontal className="w-3.5 h-3.5 text-csmu shrink-0" />
@@ -2393,7 +2406,7 @@ export function App() {
       </main>
 
       {/* Footer */}
-      <footer className="bg-paper-muted border-t border-paper-border mt-12 py-8 px-4 text-xs text-ink-muted">
+      <footer className="relative z-10 bg-paper-muted/95 border-t border-paper-border mt-12 py-8 px-4 text-xs text-ink-muted">
         <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-6">
           <div className="space-y-2">
             <h3 className="font-serif text-sm font-bold text-ink">
@@ -2802,14 +2815,14 @@ export function App() {
             className="bg-white text-ink border border-paper-border rounded-xl max-w-2xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-6 py-4 border-b border-paper-border bg-paper flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
+            <div className="px-4 sm:px-6 py-4 border-b border-paper-border bg-paper flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 <img
                   src="/logo.png"
                   alt="拾物所 Logo"
                   className="w-8 h-8 rounded-full object-cover shrink-0"
                 />
-                <div>
+                <div className="min-w-0">
                   <h3 className="font-serif text-base sm:text-lg font-bold text-ink">
                     關於「拾物所」與校園減廢成效計算
                   </h3>
@@ -2821,9 +2834,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setShowMissionModal(false)}
-                className="text-xs font-bold text-ink-muted hover:text-ink px-2 py-1"
+                aria-label="關閉"
+                className="w-8 h-8 rounded-full bg-black hover:bg-stone-800 text-white flex items-center justify-center shrink-0 transition-colors shadow-sm"
               >
-                關閉
+                <X className="w-4 h-4 stroke-[2.5]" />
               </button>
             </div>
 
