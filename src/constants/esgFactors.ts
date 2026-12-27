@@ -74,7 +74,7 @@ export const MATERIAL_FACTORS: Record<MaterialCode, MaterialFactor> = {
     disposalFactor: 1.45,
     waterFootprintFactor: 10000,
     source: 'Water Footprint Network / 環境部紡織品LCA',
-    color: '#2C7A62',
+    color: '#404040',
   },
   textile_synthetic: {
     code: 'textile_synthetic',
@@ -84,7 +84,7 @@ export const MATERIAL_FACTORS: Record<MaterialCode, MaterialFactor> = {
     disposalFactor: 2.4,
     waterFootprintFactor: 60,
     source: 'WRAP Textiles LCA / IPCC',
-    color: '#6E8B74',
+    color: '#6B6B6B',
   },
   metal_steel_iron: {
     code: 'metal_steel_iron',
@@ -124,7 +124,7 @@ export const MATERIAL_FACTORS: Record<MaterialCode, MaterialFactor> = {
     disposalFactor: 1.8,
     waterFootprintFactor: 650,
     source: 'Ecoinvent 3.8 電子廢棄物與半導體LCA',
-    color: '#1B5E4A',
+    color: '#181818',
   },
   glass_ceramic: {
     code: 'glass_ceramic',
@@ -213,8 +213,8 @@ export const EQUIVALENCY_BENCHMARKS = {
 } as const;
 
 export const CATEGORY_CHART_COLORS: Record<StandardEsgCategory, string> = {
-  '3C家電': '#1B5E4A',
-  服飾織品: '#2C7A62',
+  '3C家電': '#181818',
+  服飾織品: '#404040',
   書籍文具: '#A67C52',
   生活家具: '#C85A28',
   運動戶外: '#4A5568',

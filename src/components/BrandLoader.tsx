@@ -27,7 +27,7 @@ export const BrandLoader: React.FC<BrandLoaderProps> = ({
         {/* Subtle static track ring */}
         <span className="absolute inset-0.5 rounded-full border-2 border-paper-border" />
 
-        {/* Rotating forest-green orbital arc */}
+        {/* Rotating charcoal-black orbital arc */}
         <span className="absolute inset-0.5 rounded-full border-2 border-transparent border-t-csmu border-r-csmu/40 brand-ring-spin" />
 
         {/* Official circular brand logo with gentle breathing motion */}

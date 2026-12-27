@@ -4,7 +4,7 @@
 
 @layer base {
   html {
-    background-color: #1E201D;
+    background-color: #000000;
     overscroll-behavior: none;
     height: 100%;
   }

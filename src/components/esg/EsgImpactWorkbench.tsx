@@ -404,7 +404,7 @@ export const EsgImpactWorkbench: React.FC<EsgImpactWorkbenchProps> = ({
           {/* Live Summary Strip */}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             <div className="p-3.5 rounded-xl bg-csmu text-white">
-              <p className="text-[11px] text-emerald-100">已估算累積減碳量</p>
+              <p className="text-[11px] text-stone-300">已估算累積減碳量</p>
               <p className="font-mono text-xl font-bold mt-1">
                 {summary.totalSavedCo2eKg.toFixed(2)}{' '}
                 <span className="text-xs font-normal">kg CO2e</span>

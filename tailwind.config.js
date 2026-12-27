@@ -15,10 +15,10 @@ export default {
           dark: '#E5E0D5',
         },
         csmu: {
-          DEFAULT: '#1B5E4A',
-          dark: '#134436',
-          light: '#E6F0EC',
-          accent: '#2C7A62',
+          DEFAULT: '#181818',
+          dark: '#000000',
+          light: '#E7E5E0',
+          accent: '#404040',
         },
         terracotta: {
           DEFAULT: '#C85A28',

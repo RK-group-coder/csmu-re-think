@@ -1626,7 +1626,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-paper text-ink pb-16 md:pb-0">
+    <div className="min-h-screen flex flex-col bg-paper text-ink pb-20 md:pb-0">
       {/* Sticky Top Wrapper: Anti-Scam Strip + Main Header */}
       <div className="sticky top-0 z-30">
         {/* Persistent Anti-Scam & Campus Identity Top Strip */}
@@ -2478,57 +2478,64 @@ export function App() {
         </div>
       </footer>
 
-      {/* Mobile Fixed Bottom Navigation Bar (手機版專屬底部導覽列) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-paper-card/95 backdrop-blur-md border-t border-paper-border px-2 py-1.5 grid grid-cols-3 items-center shadow-2xl">
-        <button
-          type="button"
-          onClick={() => {
-            setActiveView('home');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          className={`flex flex-col items-center justify-center py-1 gap-0.5 rounded-lg text-[11px] font-bold transition-colors ${
-            activeView === 'home' ? 'text-csmu' : 'text-ink-muted'
-          }`}
-        >
-          <Home className="w-4 h-4" />
-          <span>首頁</span>
-        </button>
-
-        {/* Center Circular Logo-Style Sell Button (黑底＋內縮細白圈＋黑外緣＋白字「上架」) */}
-        <div className="flex items-center justify-center">
+      {/* Mobile Fixed Bottom Navigation Bar (黑底白字＋底部裁切半圓形「上架」按鈕) */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-black text-white border-t border-white/15 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.22)]">
+        <div className="relative h-[52px] flex items-center justify-between px-2">
           <button
             type="button"
             onClick={() => {
-              if (!currentUser || !currentUser.isGoogleVerified) {
-                setShowGoogleAuthModal(true);
-                return;
-              }
-              if (!ensureNotSuspended('刊登商品')) return;
-              setEditingProduct(null);
-              setShowListingModal(true);
+              setActiveView('home');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            aria-label="我要上架"
-            className="w-14 h-14 -mt-5 rounded-full bg-black p-[3px] shadow-lg active:scale-95 transition-transform flex items-center justify-center"
+            className={`flex-1 flex flex-col items-center justify-center py-1 gap-0.5 text-[11px] font-bold transition-colors ${
+              activeView === 'home' ? 'text-white' : 'text-white/55 hover:text-white/85'
+            }`}
           >
-            <span className="w-full h-full rounded-full border-[1.5px] border-white bg-black flex items-center justify-center text-white text-xs font-bold tracking-[0.12em] pl-[0.12em]">
-              上架
-            </span>
+            <Home className="w-[18px] h-[18px]" />
+            <span>首頁</span>
           </button>
-        </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setActiveView('wanted');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          className={`relative flex flex-col items-center justify-center py-1 gap-0.5 rounded-lg text-[11px] font-bold transition-colors ${
-            activeView === 'wanted' ? 'text-csmu' : 'text-ink-muted'
-          }`}
-        >
-          <HelpCircle className="w-4 h-4" />
-          <span>求購專區</span>
-        </button>
+          {/* Center spacer reserving room for the clipped semicircle button */}
+          <div className="w-[136px] shrink-0" aria-hidden="true" />
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveView('wanted');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className={`relative flex-1 flex flex-col items-center justify-center py-1 gap-0.5 text-[11px] font-bold transition-colors ${
+              activeView === 'wanted' ? 'text-white' : 'text-white/55 hover:text-white/85'
+            }`}
+          >
+            <HelpCircle className="w-[18px] h-[18px]" />
+            <span>求購專區</span>
+          </button>
+
+          {/* Center Half-Circle Clipped Logo-Style Sell Button (下半圓於底部裁切，上半部顯示白字「上架」) */}
+          <div className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-0 z-10 w-[148px] h-[78px] overflow-hidden flex items-end justify-center">
+            <button
+              type="button"
+              onClick={() => {
+                if (!currentUser || !currentUser.isGoogleVerified) {
+                  setShowGoogleAuthModal(true);
+                  return;
+                }
+                if (!ensureNotSuspended('刊登商品')) return;
+                setEditingProduct(null);
+                setShowListingModal(true);
+              }}
+              aria-label="我要上架"
+              className="pointer-events-auto group w-[132px] h-[132px] -mb-[66px] rounded-full bg-black p-[3.5px] shadow-[0_-3px_14px_rgba(0,0,0,0.3)] active:scale-[0.97] transition-transform flex items-center justify-center"
+            >
+              <span className="w-full h-full rounded-full border-[1.5px] border-white bg-black flex flex-col items-center justify-start pt-[22px]">
+                <span className="text-white text-[14px] font-bold tracking-[0.18em] pl-[0.18em] leading-none group-hover:opacity-90">
+                  上架
+                </span>
+              </span>
+            </button>
+          </div>
+        </div>
       </nav>
 
       {/* ==================== MODALS ==================== */}

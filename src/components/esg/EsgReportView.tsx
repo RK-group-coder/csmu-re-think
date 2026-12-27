@@ -307,7 +307,7 @@ export const EsgReportView: React.FC<EsgReportViewProps> = ({
               {/* Main KPI Row */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="p-4 rounded-xl bg-csmu text-white space-y-1 col-span-2 lg:col-span-2">
-                  <div className="flex items-center justify-between text-xs text-emerald-100">
+                  <div className="flex items-center justify-between text-xs text-stone-300">
                     <span className="font-semibold flex items-center gap-1.5">
                       <Leaf className="w-4 h-4" />
                       總減少碳排放量（Total Avoided Emissions）
@@ -320,11 +320,11 @@ export const EsgReportView: React.FC<EsgReportViewProps> = ({
                         maximumFractionDigits: 2,
                       })}
                     </span>
-                    <span className="text-xs font-mono text-emerald-100">
+                    <span className="text-xs font-mono text-stone-300">
                       kg CO2e
                     </span>
                   </div>
-                  <p className="text-[11px] font-mono text-emerald-100/90">
+                  <p className="text-[11px] font-mono text-stone-300/90">
                     保守估算區間：{summary.co2eRangeLowKg.toFixed(1)} ～ {summary.co2eRangeHighKg.toFixed(1)} kg CO2e
                   </p>
 
@@ -333,7 +333,7 @@ export const EsgReportView: React.FC<EsgReportViewProps> = ({
                     <div className="w-full h-2 rounded-full bg-white/20 overflow-hidden flex">
                       <div
                         style={{ width: `${mfgPct}%` }}
-                        className="bg-emerald-300 h-full"
+                        className="bg-white h-full"
                         title={`製造減碳 ${mfgPct}%`}
                       />
                       <div
@@ -347,7 +347,7 @@ export const EsgReportView: React.FC<EsgReportViewProps> = ({
                         title={`物流減碳 ${logPct}%`}
                       />
                     </div>
-                    <div className="grid grid-cols-3 gap-1 text-[10px] sm:text-[11px] text-emerald-50 font-mono">
+                    <div className="grid grid-cols-3 gap-1 text-[10px] sm:text-[11px] text-stone-200 font-mono">
                       <span>
                         製造：{summary.manufacturingSavedCo2eKg.toFixed(1)}kg ({mfgPct}%)
                       </span>
