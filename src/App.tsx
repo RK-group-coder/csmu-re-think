@@ -1669,7 +1669,7 @@ export function App() {
         )}
 
         {/* Main Sticky Header */}
-        <header className="bg-paper-card/95 backdrop-blur-sm border-b border-paper-border shadow-subtle">
+        <header className="bg-paper-card/95 backdrop-blur-sm border-b-2 border-black shadow-subtle">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-4">
           {/* Brand Logo */}
           <div
@@ -1763,12 +1763,12 @@ export function App() {
                 setActiveChatThreadId(null);
                 setShowChatModal(true);
               }}
-              className="relative p-2 rounded-lg border border-paper-border bg-paper hover:border-csmu text-ink transition-colors"
+              className="relative p-2 rounded-lg bg-black hover:bg-stone-800 text-white shadow-sm transition-colors"
               title="站內私訊訊息匣"
             >
               <MessageSquare className="w-4 h-4" />
               {unreadChatCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-terracotta text-white font-mono text-[10px] font-bold flex items-center justify-center">
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-terracotta ring-2 ring-paper-card text-white font-mono text-[10px] font-bold flex items-center justify-center">
                   {unreadChatCount}
                 </span>
               )}
@@ -1780,7 +1780,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setShowAvatarMenu(!showAvatarMenu)}
-                  className="p-2 rounded-lg border border-paper-border bg-paper hover:border-csmu text-ink hover:text-csmu transition-colors flex items-center justify-center"
+                  className="p-2 rounded-lg bg-black hover:bg-stone-800 text-white shadow-sm transition-colors flex items-center justify-center"
                   title="開啟功能選單"
                   aria-label="開啟功能選單"
                 >
@@ -1790,9 +1790,9 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setShowGoogleAuthModal(true)}
-                  className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border border-paper-border bg-paper hover:border-csmu text-xs font-bold text-ink flex items-center gap-1"
+                  className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg bg-black hover:bg-stone-800 text-xs font-bold text-white shadow-sm transition-colors flex items-center gap-1"
                 >
-                  <User className="w-4 h-4 text-csmu" />
+                  <User className="w-4 h-4 text-white" />
                   <span>登入</span>
                 </button>
               )}
@@ -2478,16 +2478,22 @@ export function App() {
         </div>
       </footer>
 
-      {/* Mobile Fixed Bottom Navigation Bar (黑底白字＋底部裁切半圓形「上架」按鈕) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-black text-white border-t border-white/15 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.22)]">
-        <div className="relative h-[52px] flex items-center justify-between px-2">
+      {/* Mobile Fixed Bottom Navigation Bar (黑底白字＋內鑲粗白線＋底部裁切半圓形「新增」按鈕) */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-black text-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.22)]">
+        <div className="relative h-[56px] flex items-center justify-between px-2">
+          {/* Inset thick white horizontal line matching the logo & semicircle rim */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-[4px] h-[2.5px] bg-white z-0"
+          />
+
           <button
             type="button"
             onClick={() => {
               setActiveView('home');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className={`flex-1 flex flex-col items-center justify-center py-1 gap-0.5 text-[11px] font-bold transition-colors ${
+            className={`relative z-[1] flex-1 flex flex-col items-center justify-center pt-[7px] pb-1 gap-0.5 text-[11px] font-bold transition-colors ${
               activeView === 'home' ? 'text-white' : 'text-white/55 hover:text-white/85'
             }`}
           >
@@ -2496,7 +2502,7 @@ export function App() {
           </button>
 
           {/* Center spacer reserving room for the clipped semicircle button */}
-          <div className="w-[136px] shrink-0" aria-hidden="true" />
+          <div className="w-[148px] shrink-0" aria-hidden="true" />
 
           <button
             type="button"
@@ -2504,7 +2510,7 @@ export function App() {
               setActiveView('wanted');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className={`relative flex-1 flex flex-col items-center justify-center py-1 gap-0.5 text-[11px] font-bold transition-colors ${
+            className={`relative z-[1] flex-1 flex flex-col items-center justify-center pt-[7px] pb-1 gap-0.5 text-[11px] font-bold transition-colors ${
               activeView === 'wanted' ? 'text-white' : 'text-white/55 hover:text-white/85'
             }`}
           >
@@ -2512,8 +2518,8 @@ export function App() {
             <span>求購專區</span>
           </button>
 
-          {/* Center Half-Circle Clipped Logo-Style Sell Button (下半圓於底部裁切，上半部顯示白字「上架」) */}
-          <div className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-0 z-10 w-[148px] h-[78px] overflow-hidden flex items-end justify-center">
+          {/* Center Half-Circle Clipped Logo-Style Add Button (加粗白弧線＋圓形白底黑加號＋「新增」，下半圓於底部裁切) */}
+          <div className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-0 z-10 w-[160px] h-[86px] overflow-hidden flex items-end justify-center">
             <button
               type="button"
               onClick={() => {
@@ -2525,12 +2531,15 @@ export function App() {
                 setEditingProduct(null);
                 setShowListingModal(true);
               }}
-              aria-label="我要上架"
-              className="pointer-events-auto group w-[132px] h-[132px] -mb-[66px] rounded-full bg-black p-[3.5px] shadow-[0_-3px_14px_rgba(0,0,0,0.3)] active:scale-[0.97] transition-transform flex items-center justify-center"
+              aria-label="新增商品"
+              className="pointer-events-auto group w-[144px] h-[144px] -mb-[72px] rounded-full bg-black p-[4px] shadow-[0_-3px_14px_rgba(0,0,0,0.3)] active:scale-[0.97] transition-transform flex items-center justify-center"
             >
-              <span className="w-full h-full rounded-full border-[1.5px] border-white bg-black flex flex-col items-center justify-start pt-[22px]">
-                <span className="text-white text-[14px] font-bold tracking-[0.18em] pl-[0.18em] leading-none group-hover:opacity-90">
-                  上架
+              <span className="w-full h-full rounded-full border-[2.5px] border-white bg-black flex flex-col items-center justify-start pt-[11px] gap-1">
+                <span className="w-6 h-6 rounded-full bg-white text-black flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+                  <Plus className="w-4 h-4 stroke-[2.8]" />
+                </span>
+                <span className="text-white text-[12px] font-bold tracking-[0.16em] pl-[0.16em] leading-none group-hover:opacity-90">
+                  新增
                 </span>
               </span>
             </button>
