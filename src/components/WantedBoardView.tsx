@@ -107,14 +107,9 @@ export const WantedBoardView: React.FC<WantedBoardViewProps> = ({
       {/* Header Banner */}
       <div className="p-6 rounded-xl bg-paper-card border border-paper-border flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded bg-terracotta text-white text-xs font-bold">
-              求購徵求專區
-            </span>
-            <h2 className="text-xl font-bold text-ink">
-              找不到需要的教材或宿舍用品？發布求購讓學長姐主動聯繫你
-            </h2>
-          </div>
+          <h2 className="text-lg sm:text-xl font-bold text-ink leading-snug">
+            找不到需要的教材或宿舍用品？發布求購讓學長姐主動聯繫你
+          </h2>
         </div>
 
         <button
