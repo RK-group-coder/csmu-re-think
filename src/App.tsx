@@ -775,6 +775,35 @@ export function App() {
     [currentUser]
   );
 
+  // Snapshot of favorites used for 'random' priority sorting:
+  // Captured on page load / reload / re-entering Home so tapping ♥ keeps the card in place mid-browse.
+  const [sortFavoriteIds, setSortFavoriteIds] = useState<Set<string>>(() => new Set());
+  const sortFavUserIdRef = useRef<string | null>(null);
+  const prevActiveViewRef = useRef(activeView);
+
+  useEffect(() => {
+    if (!currentUser) {
+      if (sortFavUserIdRef.current !== null) {
+        sortFavUserIdRef.current = null;
+        setSortFavoriteIds(new Set());
+      }
+      prevActiveViewRef.current = activeView;
+      return;
+    }
+
+    const enteredHomeFromOtherView =
+      activeView === 'home' && prevActiveViewRef.current !== 'home';
+    prevActiveViewRef.current = activeView;
+
+    if (
+      (isCloudHydrated && sortFavUserIdRef.current !== currentUser.id) ||
+      enteredHomeFromOtherView
+    ) {
+      sortFavUserIdRef.current = currentUser.id;
+      setSortFavoriteIds(getUserFavoriteIds(currentUser));
+    }
+  }, [currentUser, isCloudHydrated, activeView]);
+
   const myHiddenChatMap = useMemo(
     () => getUserHiddenChatMap(currentUser),
     [currentUser]
@@ -852,8 +881,8 @@ export function App() {
       })
       .sort((a, b) => {
         if (sortBy === 'random') {
-          const aTier = a.likedByMe ? 0 : a.isUrgent ? 1 : 2;
-          const bTier = b.likedByMe ? 0 : b.isUrgent ? 1 : 2;
+          const aTier = sortFavoriteIds.has(a.id) ? 0 : a.isUrgent ? 1 : 2;
+          const bTier = sortFavoriteIds.has(b.id) ? 0 : b.isUrgent ? 1 : 2;
           if (aTier !== bTier) return aTier - bTier;
           return seededShuffleScore(a.id, randomSeed) - seededShuffleScore(b.id, randomSeed);
         }
@@ -879,6 +908,7 @@ export function App() {
     searchQuery,
     sortBy,
     randomSeed,
+    sortFavoriteIds,
   ]);
 
   const urgentProducts = useMemo(
