@@ -1730,7 +1730,7 @@ export function App() {
 
           {/* Right Action Controls: Sell CTA, Chat Inbox, User Avatar Dropdown */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Post Item Button */}
+            {/* Post Item Button (Desktop only; Mobile uses center circular button in Bottom Bar) */}
             <button
               type="button"
               onClick={() => {
@@ -1742,9 +1742,9 @@ export function App() {
                 setEditingProduct(null);
                 setShowListingModal(true);
               }}
-              className="flex px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-xs sm:text-sm font-bold items-center gap-1 sm:gap-1.5 shadow-sm transition-colors whitespace-nowrap"
+              className="hidden md:flex px-3.5 py-2 rounded-lg bg-csmu hover:bg-csmu-dark text-white text-sm font-bold items-center gap-1.5 shadow-sm transition-colors whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <Plus className="w-4 h-4" />
               <span>我要上架</span>
             </button>
 
@@ -2479,7 +2479,7 @@ export function App() {
       </footer>
 
       {/* Mobile Fixed Bottom Navigation Bar (手機版專屬底部導覽列) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-paper-card/95 backdrop-blur-md border-t border-paper-border px-2 py-1.5 grid grid-cols-2 items-center shadow-2xl">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-paper-card/95 backdrop-blur-md border-t border-paper-border px-2 py-1.5 grid grid-cols-3 items-center shadow-2xl">
         <button
           type="button"
           onClick={() => {
@@ -2493,6 +2493,28 @@ export function App() {
           <Home className="w-4 h-4" />
           <span>首頁</span>
         </button>
+
+        {/* Center Circular Logo-Style Sell Button (黑底＋內縮細白圈＋黑外緣＋白字「上架」) */}
+        <div className="flex items-center justify-center">
+          <button
+            type="button"
+            onClick={() => {
+              if (!currentUser || !currentUser.isGoogleVerified) {
+                setShowGoogleAuthModal(true);
+                return;
+              }
+              if (!ensureNotSuspended('刊登商品')) return;
+              setEditingProduct(null);
+              setShowListingModal(true);
+            }}
+            aria-label="我要上架"
+            className="w-14 h-14 -mt-5 rounded-full bg-black p-[3px] shadow-lg active:scale-95 transition-transform flex items-center justify-center"
+          >
+            <span className="w-full h-full rounded-full border-[1.5px] border-white bg-black flex items-center justify-center text-white text-xs font-bold tracking-[0.12em] pl-[0.12em]">
+              上架
+            </span>
+          </button>
+        </div>
 
         <button
           type="button"

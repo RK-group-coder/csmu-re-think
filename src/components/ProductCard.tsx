@@ -1,8 +1,7 @@
 import React from 'react';
-import { Heart, MapPin, AlertTriangle, Sparkles, BookOpen, ShieldCheck } from 'lucide-react';
+import { Heart, MapPin } from 'lucide-react';
 import { Product, UserProfile } from '../types';
-import { formatPrice, formatDeptGrade, getExpiryStatus, getUserRatingStats } from '../utils/helpers';
-import { CATEGORY_CONFIGS } from '../data/csmuData';
+import { getUserRatingStats } from '../utils/helpers';
 
 interface ProductCardProps {
   product: Product;
@@ -19,14 +18,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   onToggleLike,
   onOpenSellerProfile,
 }) => {
-  const expiry = getExpiryStatus(product.expiryDate);
-  const categoryObj = CATEGORY_CONFIGS.find((c) => c.id === product.category);
-
-  const discountPercent =
-    product.originalPrice && product.originalPrice > product.price && product.price > 0
-      ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
-      : null;
-
   const isUnavailable = product.status === '已售出' || product.status === '已下架';
 
   return (
@@ -88,16 +79,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
         {/* Content Body */}
         <div className="p-2.5 sm:p-3.5">
-          {/* Category Meta (append department/grade only for textbook) */}
-          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-ink-muted mb-1">
-            <span className="truncate font-medium text-csmu">
-              {categoryObj?.name || '其他'}
-              {product.category === 'textbook' && product.department
-                ? `｜${formatDeptGrade(product.department)}`
-                : ''}
-            </span>
-          </div>
-
           {/* Product Title */}
           <h3 className="text-xs sm:text-sm font-semibold text-ink leading-snug line-clamp-2 min-h-[2.2rem] sm:min-h-[2.5rem] group-hover:text-csmu transition-colors">
             {product.title}
