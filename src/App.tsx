@@ -2534,11 +2534,11 @@ export function App() {
               aria-label="新增商品"
               className="pointer-events-auto group w-[144px] h-[144px] -mb-[72px] rounded-full bg-black p-[4px] shadow-[0_-3px_14px_rgba(0,0,0,0.3)] active:scale-[0.97] transition-transform flex items-center justify-center"
             >
-              <span className="w-full h-full rounded-full border-[2.5px] border-white bg-black flex flex-col items-center justify-start pt-[11px] gap-1">
+              <span className="w-full h-full rounded-full border-[2.5px] border-white bg-black flex flex-col items-center justify-start pt-[10px] gap-1.5">
                 <span className="w-6 h-6 rounded-full bg-white text-black flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
                   <Plus className="w-4 h-4 stroke-[2.8]" />
                 </span>
-                <span className="text-white text-[12px] font-bold tracking-[0.16em] pl-[0.16em] leading-none group-hover:opacity-90">
+                <span className="text-white text-[14.5px] font-bold tracking-[0.16em] pl-[0.16em] leading-none group-hover:opacity-90">
                   新增
                 </span>
               </span>

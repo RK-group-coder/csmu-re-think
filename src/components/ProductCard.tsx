@@ -31,7 +31,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     >
       <div>
         {/* Image Header */}
-        <div className="relative aspect-[4/3] bg-paper-muted overflow-hidden border-b border-paper-border">
+        <div className="relative aspect-square bg-paper-muted overflow-hidden border-b border-paper-border">
           <img
             src={product.images[0]}
             alt={product.title}
@@ -78,20 +78,20 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </div>
 
         {/* Content Body */}
-        <div className="p-2.5 sm:p-3.5">
+        <div className="px-2 pt-1.5 pb-1 sm:px-2.5 sm:pt-2 sm:pb-1.5">
           {/* Product Title */}
-          <h3 className="text-xs sm:text-sm font-semibold text-ink leading-snug line-clamp-2 min-h-[2.2rem] sm:min-h-[2.5rem] group-hover:text-csmu transition-colors">
+          <h3 className="text-[11px] sm:text-xs font-semibold text-ink leading-tight line-clamp-2 min-h-[1.75rem] sm:min-h-[2rem] group-hover:text-csmu transition-colors">
             {product.title}
           </h3>
         </div>
       </div>
 
       {/* Footer: Price, Location & Seller */}
-      <div className="px-2.5 sm:px-3.5 pb-2.5 sm:pb-3.5 pt-2 border-t border-paper-border/70 flex flex-col gap-1.5 sm:gap-2">
+      <div className="px-2 sm:px-2.5 pb-2 sm:pb-2.5 pt-1.5 border-t border-paper-border/70 flex flex-col gap-1">
         <div className="flex items-baseline justify-between gap-1 flex-wrap">
-          <div className="flex items-baseline gap-1 sm:gap-1.5">
+          <div className="flex items-baseline gap-1">
             <span
-              className={`font-mono font-bold text-sm sm:text-base ${
+              className={`font-mono font-bold text-xs sm:text-sm ${
                 product.price === 0 ? 'text-csmu' : 'text-terracotta-dark'
               }`}
             >
@@ -101,17 +101,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
           <div className="flex items-center gap-1 flex-wrap justify-end">
             {product.price === 0 && (
-              <span className="text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded bg-csmu-light text-csmu font-bold">
+              <span className="text-[9px] sm:text-[10px] px-1 py-0.5 leading-none rounded bg-csmu-light text-csmu font-bold">
                 免費
               </span>
             )}
             {product.status === '上架中' && product.isUrgent && (
-              <span className="text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded bg-terracotta-light text-terracotta-dark font-semibold font-mono">
+              <span className="text-[9px] sm:text-[10px] px-1 py-0.5 leading-none rounded bg-terracotta-light text-terracotta-dark font-semibold font-mono">
                 {product.urgentDeadline ? `急售至 ${product.urgentDeadline}` : '急售'}
               </span>
             )}
             {product.negotiable && product.price > 0 && (
-              <span className="text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded bg-paper-muted text-ink-muted">
+              <span className="text-[9px] sm:text-[10px] px-1 py-0.5 leading-none rounded bg-paper-muted text-ink-muted">
                 可議
               </span>
             )}
@@ -119,9 +119,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </div>
 
         {/* Location & Seller Line */}
-        <div className="flex items-center justify-between text-[11px] sm:text-xs text-ink-muted pt-0.5 gap-1">
-          <div className="flex items-center gap-1 truncate min-w-0" title={product.meetupLocations[0] || '校內面交'}>
-            <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-csmu shrink-0" />
+        <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-ink-muted gap-1">
+          <div className="flex items-center gap-0.5 truncate min-w-0" title={product.meetupLocations[0] || '校內面交'}>
+            <MapPin className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-csmu shrink-0" />
             <span className="truncate">
               {(product.meetupLocations[0] || '校內面交')
                 .replace('一樓郵局前', '')
@@ -133,13 +133,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <button
               type="button"
               onClick={(e) => onOpenSellerProfile(seller.id, e)}
-              className="flex items-center gap-1 hover:text-csmu transition-colors shrink-0"
+              className="flex items-center gap-0.5 hover:text-csmu transition-colors shrink-0"
               title="點擊查看賣家個人檔案與歷史評價"
             >
-              <span className="truncate max-w-[56px] sm:max-w-[80px]">
+              <span className="truncate max-w-[54px] sm:max-w-[78px]">
                 {seller.nickname || seller.name}
               </span>
-              <span className="font-mono text-[10px] sm:text-[11px] text-amber-700 font-semibold">
+              <span className="font-mono text-[9.5px] sm:text-[10px] text-amber-700 font-semibold">
                 {(() => {
                   const stats = getUserRatingStats(seller);
                   return stats.count > 0 ? `${stats.avg.toFixed(1)}★` : '未評';
