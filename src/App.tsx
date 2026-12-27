@@ -1332,7 +1332,7 @@ export function App() {
         };
       })
     );
-    showToast(`★ 已送出 ${rating} 星評價！已即時更新至對方個人誠信檔案。`);
+    showToast(`★ 已送出信用積分 ${rating} 分評價！已即時更新至對方個人檔案。`);
   };
 
   const handleSubmitReport = (
@@ -1358,7 +1358,7 @@ export function App() {
         id: `rep-${Date.now()}`,
         targetType: '惡意評論檢舉',
         productId: `review:${targetUser.id}:${review.id}`,
-        productTitle: `惡意評論（對象：${targetUser.nickname}｜${review.rating}★）「${review.comment.slice(0, 60)}」`,
+        productTitle: `惡意評論（對象：${targetUser.nickname}｜信用積分 ${review.rating} 分）「${review.comment.slice(0, 60)}」`,
         reportedUserId: review.reviewerId,
         reportedUserName: review.reviewerName,
         reporterName: currentUser.nickname,
@@ -1605,7 +1605,7 @@ export function App() {
                   )
                 );
               }
-              showToast('✓ 已移除該則惡意評論並更新帳號星等評分！');
+              showToast('✓ 已移除該則惡意評論並更新帳號信用積分！');
             }}
             onUpdateUserAccountStatus={(userId, status, warningNote, reportId) => {
               const targetUser = users.find((u) => u.id === userId);

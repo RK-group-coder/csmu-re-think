@@ -134,7 +134,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               type="button"
               onClick={(e) => onOpenSellerProfile(seller.id, e)}
               className="flex items-center gap-0.5 hover:text-csmu transition-colors shrink-0"
-              title="點擊查看賣家個人檔案與歷史評價"
+              title="點擊查看賣家個人檔案與信用積分"
             >
               <span className="truncate max-w-[54px] sm:max-w-[78px]">
                 {seller.nickname || seller.name}

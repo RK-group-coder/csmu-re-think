@@ -152,8 +152,8 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
                     您於「個人中心」主動設定之訂閱關鍵字及系統據此寄發之通知信箱紀錄。
                   </li>
                   <li>
-                    <strong className="text-black">信用評價與爭議檢舉紀錄：</strong>
-                    交易完成後買賣雙方互給之 1 至 5 星評分、評語、交易印象標籤、誠信徽章狀態，以及檢舉案件內容與守時爭議通報紀錄。
+                    <strong className="text-black">信用積分與爭議檢舉紀錄：</strong>
+                    會員互給之 1 至 5 分信用積分、評語、評價圖片、誠信徽章狀態，以及檢舉案件內容與惡意評論／守時爭議通報紀錄。
                   </li>
                   <li>
                     <strong className="text-black">不蒐集金融支付資料：</strong>
@@ -197,7 +197,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
                 <ul className="list-disc pl-5 space-y-1.5 text-neutral-800">
                   <li>
                     <strong className="text-black">公開顯示於站內頁面之資訊：</strong>
-                    顯示暱稱、身分別／系所年級標籤、誠信徽章、歷史評價星等與評語、公開問與答留言、刊登中與已售出商品清單、求購貼文及帳號警告狀態（若曾遭處分）。
+                    顯示暱稱、身分別／系所年級標籤、誠信徽章、信用積分與歷史評語、公開問與答留言、刊登中與已售出商品清單、求購貼文及帳號警告狀態（若曾遭處分）。
                   </li>
                   <li>
                     <strong className="text-black">非公開資訊：</strong>
@@ -352,7 +352,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
                   </li>
                   <li>
                     <strong className="text-black">賣家信用檔案與守時警告標示：</strong>
-                    交易前請點擊對方個人頁面查閱過往 1 至 5 星歷史評語、成交紀錄，並留意系統是否標示「警告中／曾有未守時紀錄」。
+                    交易前請點擊對方個人頁面查閱信用積分、過往評語與成交紀錄，並留意系統是否標示「警告中／曾有未守時紀錄」。
                   </li>
                   <li>
                     <strong className="text-black">全站一鍵檢舉與即時強制下架：</strong>
@@ -531,8 +531,8 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
                     買賣雙方於站內私訊約定面交時間與地點後應誠信赴約；如遇突發狀況無法準時抵達，應儘早透過私訊通知對方改期或取消。無故爽約（放鳥）、臨時惡意大幅殺價或物品實況與描述重大不符者，對方得提出爭議檢舉。
                   </li>
                   <li>
-                    <strong className="text-black">客觀互評規範：</strong>
-                    商品標記「已售出」並指定交易對象後，雙方得進行 1 至 5 星評分並撰寫文字評語。評價內容應基於真實交易經驗且客觀具體，嚴禁公然侮辱、誹謗、揭露對方真實個資或虛構交易洗評。
+                    <strong className="text-black">客觀信用積分評價規範：</strong>
+                    登入會員可針對其他帳號給予 1 至 5 分信用積分並撰寫文字評語（每個帳號對同一帳號限評一次）。評價內容應客觀具體，嚴禁公然侮辱、誹謗、揭露對方真實個資或惡意洗負評；遭檢舉查證屬實者，管理員得移除評論並對帳號處分。
                   </li>
                 </ol>
               </section>

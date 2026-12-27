@@ -600,14 +600,17 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
                       {stats.count > 0 ? (
                         <span className="font-mono text-base font-bold text-ink">
+                          <span className="font-sans text-xs font-semibold text-ink-muted mr-1">
+                            信用積分
+                          </span>
                           {stats.avg.toFixed(1)} / 5.0
                           <span className="text-xs font-normal text-ink-muted ml-1">
-                            ({stats.count} 則歷史評價)
+                            ({stats.count} 則評價)
                           </span>
                         </span>
                       ) : (
                         <span className="text-xs font-semibold text-ink-muted bg-paper-muted px-2 py-0.5 rounded">
-                          目前尚未有評分
+                          信用積分：尚無紀錄
                         </span>
                       )}
                     </div>

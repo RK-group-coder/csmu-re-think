@@ -62,7 +62,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
         {/* Top Header */}
         <div className="px-6 py-4 bg-paper border-b border-paper-border flex items-center justify-between">
           <h3 className="text-base font-bold text-ink">
-            個人檔案與歷史誠信評價
+            個人檔案與信用積分
           </h3>
           <button
             type="button"
@@ -111,6 +111,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               return (
                 <div className="flex flex-col items-stretch sm:items-end gap-2 min-w-[155px]">
                   <div className="p-3.5 rounded-xl bg-paper border border-paper-border text-center w-full">
+                    <p className="text-[11px] font-bold text-ink-muted mb-0.5">信用積分</p>
                     {stats.count > 0 ? (
                       <>
                         <div className="flex items-center justify-center gap-1 text-amber-600 font-mono text-2xl font-bold">
@@ -118,13 +119,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                           <span>{stats.avg.toFixed(1)}</span>
                         </div>
                         <p className="text-xs text-ink-muted mt-0.5">
-                          共 {stats.count} 則歷史評價
+                          共 {stats.count} 則評價
                         </p>
                       </>
                     ) : (
-                      <div className="py-2">
+                      <div className="py-1.5">
                         <span className="px-2.5 py-1 rounded bg-paper-muted text-ink-muted text-xs font-bold">
-                          未評分（尚無評價紀錄）
+                          尚無積分紀錄
                         </span>
                       </div>
                     )}
@@ -330,7 +331,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
               {user.reviews.length === 0 ? (
                 <div className="p-8 rounded-lg bg-paper border border-dashed border-paper-border text-center space-y-1">
-                  <p className="text-sm font-bold text-ink">目前顯示：未評分</p>
+                  <p className="text-sm font-bold text-ink">信用積分：尚無紀錄</p>
                   <p className="text-xs text-ink-muted">
                     此位同學尚未收到任何評價紀錄，面交時建議約於正心樓或誠愛樓公開場合當面確認商品。
                   </p>

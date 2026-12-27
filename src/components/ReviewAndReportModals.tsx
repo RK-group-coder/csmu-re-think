@@ -144,7 +144,7 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
                   : 'border-transparent text-ink-muted'
               }`}
             >
-              ★ 給予評價 (1~5星)
+              ★ 信用積分評價 (1~5分)
             </button>
             <button
               type="button"
@@ -173,10 +173,10 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
 
           {mode === 'review' ? (
             <>
-              {/* 1-5 Star Selector */}
+              {/* 1-5 Credit Score Selector */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-ink">
-                  給予星級評分 (1 ~ 5 星) *
+                  給予信用積分 (1 ~ 5 分) *
                 </label>
                 <div className="flex items-center gap-2">
                   {[1, 2, 3, 4, 5].map((star) => (
@@ -196,7 +196,7 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
                     </button>
                   ))}
                   <span className="ml-2 font-mono text-sm font-bold text-amber-800">
-                    {rating}.0 顆星
+                    信用積分 {rating}.0 分
                   </span>
                 </div>
               </div>
@@ -430,7 +430,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
             {reportedReview && (
               <div className="space-y-1">
                 <p className="font-semibold text-ink">
-                  被檢舉評論者：{reportedReview.review.reviewerName}（{reportedReview.review.rating} ★）
+                  被檢舉評論者：{reportedReview.review.reviewerName}（信用積分 {reportedReview.review.rating} 分）
                 </p>
                 <p className="text-ink-muted">
                   評論所在檔案：{reportedReview.targetUser.nickname}
@@ -484,7 +484,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               onChange={(e) => setDescription(e.target.value)}
               placeholder={
                 isReviewReport
-                  ? '請簡述惡意評論情形，例如：未曾交易卻蓄意留一星負評、人身攻擊或散播不實言論...'
+                  ? '請簡述惡意評論情形，例如：未曾交易卻蓄意留低分負評、人身攻擊或散播不實言論...'
                   : '請簡述違規情形，例如：加價轉售演唱會門票、私訊傳送不明點數卡連結、販售處方藥品等...'
               }
               className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-xs"

@@ -164,14 +164,14 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
                 type="button"
                 onClick={() => onOpenPublicProfile(currentUser.id, 'reviews')}
                 className="px-2.5 py-0.5 rounded bg-paper hover:bg-paper-muted border border-paper-border hover:border-csmu text-xs font-mono transition-colors"
-                title="點擊查看收到的歷史評價或檢舉惡意評論"
+                title="點擊查看收到的信用積分與評價或檢舉惡意評論"
               >
-                評價：
+                信用積分：
                 {(() => {
                   const stats = getUserRatingStats(currentUser);
                   return stats.count > 0
                     ? `${stats.avg.toFixed(1)} ★ (${stats.count}則)`
-                    : '未評分';
+                    : '尚無紀錄';
                 })()}
               </button>
             </div>

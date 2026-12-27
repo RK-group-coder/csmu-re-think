@@ -672,7 +672,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   「{pendingAction.reviewComment}」
                 </div>
                 <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
-                  移除後系統將即時重新計算該帳號評分；若需懲處評論者帳號，可另於列表點選「記警告一次」或「停權該帳號」。
+                  移除後系統將即時重新計算該帳號信用積分；若需懲處評論者帳號，可另於列表點選「記警告一次」或「停權該帳號」。
                 </p>
               </div>
             ) : (
