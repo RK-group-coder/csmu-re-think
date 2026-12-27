@@ -99,3 +99,15 @@ export function formatDeptGrade(department?: string): string {
     .trim();
 }
 
+export function getUserRatingStats(user?: {
+  reviews?: Array<{ rating: number }>;
+}): { count: number; avg: number } {
+  const list = user?.reviews || [];
+  if (list.length === 0) return { count: 0, avg: 0 };
+  const sum = list.reduce((acc, r) => acc + Number(r.rating || 0), 0);
+  return {
+    count: list.length,
+    avg: Number((sum / list.length).toFixed(1)),
+  };
+}
+

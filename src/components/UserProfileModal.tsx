@@ -11,7 +11,7 @@ import {
   User,
 } from 'lucide-react';
 import { Product, UserProfile } from '../types';
-import { formatPrice, formatDeptGrade } from '../utils/helpers';
+import { formatPrice, formatDeptGrade, getUserRatingStats } from '../utils/helpers';
 
 interface UserProfileModalProps {
   user: UserProfile;
@@ -89,25 +89,30 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             </div>
 
             {/* Rating Box */}
-            <div className="p-3.5 rounded-xl bg-paper border border-paper-border text-center min-w-[150px]">
-              {user.ratingCount > 0 ? (
-                <>
-                  <div className="flex items-center justify-center gap-1 text-amber-600 font-mono text-2xl font-bold">
-                    <Star className="w-5 h-5 fill-amber-500 text-amber-500" />
-                    <span>{user.ratingAvg.toFixed(1)}</span>
-                  </div>
-                  <p className="text-xs text-ink-muted mt-0.5">
-                    共 {user.ratingCount} 則歷史評價
-                  </p>
-                </>
-              ) : (
-                <div className="py-2">
-                  <span className="px-2.5 py-1 rounded bg-paper-muted text-ink-muted text-xs font-bold">
-                    未評分（尚無評價紀錄）
-                  </span>
+            {(() => {
+              const stats = getUserRatingStats(user);
+              return (
+                <div className="p-3.5 rounded-xl bg-paper border border-paper-border text-center min-w-[150px]">
+                  {stats.count > 0 ? (
+                    <>
+                      <div className="flex items-center justify-center gap-1 text-amber-600 font-mono text-2xl font-bold">
+                        <Star className="w-5 h-5 fill-amber-500 text-amber-500" />
+                        <span>{stats.avg.toFixed(1)}</span>
+                      </div>
+                      <p className="text-xs text-ink-muted mt-0.5">
+                        共 {stats.count} 則歷史評價
+                      </p>
+                    </>
+                  ) : (
+                    <div className="py-2">
+                      <span className="px-2.5 py-1 rounded bg-paper-muted text-ink-muted text-xs font-bold">
+                        未評分（尚無評價紀錄）
+                      </span>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              );
+            })()}
           </div>
 
           {/* Framed Self-Introduction Box */}

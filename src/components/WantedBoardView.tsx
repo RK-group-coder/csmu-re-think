@@ -276,15 +276,29 @@ export const WantedBoardView: React.FC<WantedBoardViewProps> = ({
         </form>
       )}
 
-      {/* Wanted Posts List */}
+      {/* Wanted Posts List (active '徵求中' pinned above expired/fulfilled posts) */}
+      {wantedPosts.length === 0 ? (
+        <div className="p-10 rounded-xl bg-paper-card border border-dashed border-paper-border text-center space-y-2">
+          <p className="text-sm font-bold text-ink">目前尚無進行中的求購需求</p>
+          <p className="text-xs text-ink-muted">
+            找不到需要的教科書或宿舍用品嗎？點擊上方「發布求購需求」讓同學主動聯繫你！
+          </p>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {wantedPosts.map((post) => {
+        {[...wantedPosts]
+          .sort((a, b) => {
+            const rank = (s: WantedPost['status']) =>
+              s === '徵求中' ? 0 : s === '已徵得' ? 1 : 2;
+            return rank(a.status) - rank(b.status);
+          })
+          .map((post) => {
           const isMine = currentUser?.id === post.requesterId;
           return (
             <div
               key={post.id}
               className={`p-5 rounded-xl bg-paper-card border border-paper-border flex flex-col justify-between gap-4 ${
-                post.status === '已徵得' ? 'opacity-65' : 'hover:border-csmu transition-colors'
+                post.status !== '徵求中' ? 'opacity-65' : 'hover:border-csmu transition-colors'
               }`}
             >
               <div className="space-y-2.5">
@@ -369,6 +383,7 @@ export const WantedBoardView: React.FC<WantedBoardViewProps> = ({
           );
         })}
       </div>
+      )}
     </section>
   );
 };

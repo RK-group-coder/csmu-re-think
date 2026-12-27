@@ -14,7 +14,7 @@ import {
   User,
 } from 'lucide-react';
 import { ListingStatus, Product, UserProfile } from '../types';
-import { formatPrice, formatDeptGrade, getExpiryStatus } from '../utils/helpers';
+import { formatPrice, formatDeptGrade, getExpiryStatus, getUserRatingStats } from '../utils/helpers';
 import { BrandLoader } from './BrandLoader';
 
 interface ProductDetailModalProps {
@@ -577,21 +577,26 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
               {/* Rating Summary & Profile Link */}
               <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-1.5">
-                  <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-                  {seller.ratingCount > 0 ? (
-                    <span className="font-mono text-base font-bold text-ink">
-                      {seller.ratingAvg.toFixed(1)} / 5.0
-                      <span className="text-xs font-normal text-ink-muted ml-1">
-                        ({seller.ratingCount} 則歷史評價)
-                      </span>
-                    </span>
-                  ) : (
-                    <span className="text-xs font-semibold text-ink-muted bg-paper-muted px-2 py-0.5 rounded">
-                      目前尚未有評分
-                    </span>
-                  )}
-                </div>
+                {(() => {
+                  const stats = getUserRatingStats(seller);
+                  return (
+                    <div className="flex items-center gap-1.5">
+                      <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
+                      {stats.count > 0 ? (
+                        <span className="font-mono text-base font-bold text-ink">
+                          {stats.avg.toFixed(1)} / 5.0
+                          <span className="text-xs font-normal text-ink-muted ml-1">
+                            ({stats.count} 則歷史評價)
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="text-xs font-semibold text-ink-muted bg-paper-muted px-2 py-0.5 rounded">
+                          目前尚未有評分
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <button
                   type="button"

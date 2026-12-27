@@ -19,7 +19,7 @@ import {
   Product,
   UserProfile,
 } from '../types';
-import { formatPrice, formatDeptGrade } from '../utils/helpers';
+import { formatPrice, formatDeptGrade, getUserRatingStats } from '../utils/helpers';
 import { uploadImageToSupabase } from '../lib/supabase';
 import { ProductCard } from './ProductCard';
 
@@ -162,9 +162,12 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
               )}
               <span className="px-2.5 py-0.5 rounded bg-paper border border-paper-border text-xs font-mono">
                 評價：
-                {currentUser.ratingCount > 0
-                  ? `${currentUser.ratingAvg.toFixed(1)} ★ (${currentUser.ratingCount}則)`
-                  : '未評分'}
+                {(() => {
+                  const stats = getUserRatingStats(currentUser);
+                  return stats.count > 0
+                    ? `${stats.avg.toFixed(1)} ★ (${stats.count}則)`
+                    : '未評分';
+                })()}
               </span>
             </div>
           </div>

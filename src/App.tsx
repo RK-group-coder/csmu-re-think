@@ -585,23 +585,38 @@ export function App() {
       );
     }
 
-    const hasExpiredWanted = wantedPosts.some(
+    const cutoffDate = new Date(now);
+    cutoffDate.setDate(cutoffDate.getDate() - 3);
+    const removeCutoffYmd = `${cutoffDate.getFullYear()}-${String(
+      cutoffDate.getMonth() + 1
+    ).padStart(2, '0')}-${String(cutoffDate.getDate()).padStart(2, '0')}`;
+
+    const needsWantedUpdate = wantedPosts.some(
       (w) =>
-        w.status === '徵求中' &&
         w.expiresAt &&
         w.expiresAt !== '不限期' &&
-        w.expiresAt < todayYmd
+        (w.expiresAt < removeCutoffYmd ||
+          (w.status === '徵求中' && w.expiresAt < todayYmd))
     );
-    if (hasExpiredWanted) {
+    if (needsWantedUpdate) {
       setWantedPosts((prev) =>
-        prev.map((w) =>
-          w.status === '徵求中' &&
-          w.expiresAt &&
-          w.expiresAt !== '不限期' &&
-          w.expiresAt < todayYmd
-            ? { ...w, status: '已過期' }
-            : w
-        )
+        prev
+          .filter(
+            (w) =>
+              !(
+                w.expiresAt &&
+                w.expiresAt !== '不限期' &&
+                w.expiresAt < removeCutoffYmd
+              )
+          )
+          .map((w) =>
+            w.status === '徵求中' &&
+            w.expiresAt &&
+            w.expiresAt !== '不限期' &&
+            w.expiresAt < todayYmd
+              ? { ...w, status: '已過期' }
+              : w
+          )
       );
     }
   }, [products, wantedPosts]);
@@ -1236,30 +1251,31 @@ export function App() {
     setUsers((prev) =>
       prev.map((u) => {
         if (u.id !== targetUserId) return u;
-        const nextCount = u.ratingCount + 1;
+        const nextReviews = [
+          {
+            id: `rev-${Date.now()}`,
+            reviewerId: currentUser.id,
+            reviewerName: currentUser.nickname,
+            reviewerDept: formatDeptGrade(currentUser.department),
+            role,
+            productId,
+            productTitle,
+            rating,
+            comment,
+            images,
+            tags,
+            createdAt: new Date().toISOString().slice(0, 10),
+          },
+          ...u.reviews,
+        ];
+        const nextCount = nextReviews.length;
         const nextAvg =
-          (u.ratingAvg * u.ratingCount + rating) / nextCount;
+          nextReviews.reduce((acc, r) => acc + Number(r.rating || 0), 0) / nextCount;
         return {
           ...u,
           ratingCount: nextCount,
           ratingAvg: Number(nextAvg.toFixed(1)),
-          reviews: [
-            {
-              id: `rev-${Date.now()}`,
-              reviewerId: currentUser.id,
-              reviewerName: currentUser.nickname,
-              reviewerDept: formatDeptGrade(currentUser.department),
-              role,
-              productId,
-              productTitle,
-              rating,
-              comment,
-              images,
-              tags,
-              createdAt: new Date().toISOString().slice(0, 10),
-            },
-            ...u.reviews,
-          ],
+          reviews: nextReviews,
         };
       })
     );

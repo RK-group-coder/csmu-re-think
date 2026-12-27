@@ -1,7 +1,7 @@
 import React from 'react';
 import { Heart, MapPin, AlertTriangle, Sparkles, BookOpen, ShieldCheck } from 'lucide-react';
 import { Product, UserProfile } from '../types';
-import { formatPrice, formatDeptGrade, getExpiryStatus } from '../utils/helpers';
+import { formatPrice, formatDeptGrade, getExpiryStatus, getUserRatingStats } from '../utils/helpers';
 import { CATEGORY_CONFIGS } from '../data/csmuData';
 
 interface ProductCardProps {
@@ -159,7 +159,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 {seller.nickname || seller.name}
               </span>
               <span className="font-mono text-[10px] sm:text-[11px] text-amber-700 font-semibold">
-                {seller.ratingCount > 0 ? `${seller.ratingAvg.toFixed(1)}★` : '未評'}
+                {(() => {
+                  const stats = getUserRatingStats(seller);
+                  return stats.count > 0 ? `${stats.avg.toFixed(1)}★` : '未評';
+                })()}
               </span>
             </button>
           )}
