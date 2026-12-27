@@ -119,7 +119,7 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[60] bg-ink/60 backdrop-blur-[2px] flex items-center justify-center p-4">
-      <div className="bg-paper-card border border-paper-border rounded-xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div className="bg-paper-card border border-paper-border rounded-xl max-w-lg w-full max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden">
         <div className="px-5 py-4 bg-paper border-b border-paper-border flex items-center justify-between shrink-0">
           <div className="min-w-0">
             <h3 className="text-base font-bold text-ink">
@@ -355,7 +355,7 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
           onClick={() => setShowReviewConfirm(false)}
         >
           <div
-            className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full p-5 space-y-4 shadow-2xl"
+            className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-2.5">
@@ -492,7 +492,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[60] bg-ink/60 backdrop-blur-[2px] flex items-center justify-center p-4">
-      <div className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden">
         <div className="px-5 py-4 bg-paper border-b border-paper-border flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <Flag className="w-4 h-4 text-terracotta shrink-0" />
@@ -604,8 +604,8 @@ export const ReportModal: React.FC<ReportModalProps> = ({
 export const SafetyGuideModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   return (
     <div className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-[2px] flex items-center justify-center p-4">
-      <div className="bg-paper-card border border-paper-border rounded-xl max-w-xl w-full shadow-2xl overflow-hidden">
-        <div className="px-6 py-4 bg-ink text-white flex items-center justify-between">
+      <div className="bg-paper-card border border-paper-border rounded-xl max-w-xl w-full max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden">
+        <div className="px-6 py-4 bg-ink text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <ShieldAlert className="w-5 h-5 text-amber-400" />
             <h3 className="text-base font-bold">
@@ -621,7 +621,7 @@ export const SafetyGuideModal: React.FC<{ onClose: () => void }> = ({ onClose })
           </button>
         </div>
 
-        <div className="p-6 space-y-4 text-sm text-ink leading-relaxed">
+        <div className="p-6 space-y-4 text-sm text-ink leading-relaxed overflow-y-auto">
           <div className="p-4 rounded-lg bg-amber-50 border border-amber-300 space-y-1.5">
             <h4 className="font-bold text-amber-950 flex items-center gap-1.5">
               <AlertTriangle className="w-4 h-4 text-terracotta" />

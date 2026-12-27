@@ -58,7 +58,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-[2px] flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-paper-card border border-paper-border rounded-xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden my-auto">
+      <div className="bg-paper-card border border-paper-border rounded-xl max-w-3xl w-full max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden my-auto">
         {/* Top Header */}
         <div className="px-6 py-4 bg-paper border-b border-paper-border flex items-center justify-between">
           <h3 className="text-base font-bold text-ink">

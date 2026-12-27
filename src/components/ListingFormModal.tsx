@@ -353,7 +353,7 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4 overflow-y-auto">
-      <div className="bg-paper-card border-t sm:border border-paper-border rounded-t-2xl sm:rounded-xl max-w-4xl w-full h-[95dvh] sm:h-auto sm:max-h-[92vh] flex flex-col shadow-2xl overflow-hidden sm:my-auto">
+      <div className="bg-paper-card border-t sm:border border-paper-border rounded-t-2xl sm:rounded-xl max-w-4xl w-full h-[95dvh] sm:h-auto sm:max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden sm:my-auto">
         {/* Header */}
         <div className="px-4 sm:px-6 py-3 sm:py-4 bg-paper border-b border-paper-border flex items-center justify-between shrink-0">
           <div>

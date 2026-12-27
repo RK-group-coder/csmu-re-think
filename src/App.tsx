@@ -750,6 +750,59 @@ export function App() {
 
   const isCurrentUserSuspended = currentUser?.accountStatus === '已停權';
 
+  // Mobile keyboard-dismiss viewport recovery:
+  // Prevents iOS Safari / Messenger / LINE WKWebView from staying zoomed or shifted after closing keyboard.
+  useEffect(() => {
+    let timer: number | null = null;
+    const handleFocusOut = (e: FocusEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      const tag = target.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') return;
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const active = document.activeElement as HTMLElement | null;
+        const activeTag = active?.tagName;
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') {
+          return;
+        }
+        window.scrollTo(window.scrollX, window.scrollY);
+      }, 120);
+    };
+    document.addEventListener('focusout', handleFocusOut, true);
+    return () => {
+      document.removeEventListener('focusout', handleFocusOut, true);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, []);
+
+  // Lock background page scroll whenever a modal/drawer is open so mobile keyboard doesn't shift the page
+  const hasAnyModalOpen = Boolean(
+    selectedProduct ||
+      showListingModal ||
+      showChatModal ||
+      inspectedUserId ||
+      reviewModalState ||
+      reportModalState ||
+      legalDocType ||
+      showMissionModal ||
+      showAvatarMenu ||
+      showGoogleAuthModal ||
+      showNewsletterModal ||
+      pendingUnlikeProduct ||
+      pendingSoldProduct ||
+      (pendingGoogleUser && isCloudHydrated)
+  );
+
+  useEffect(() => {
+    if (!hasAnyModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [hasAnyModalOpen]);
+
   const ensureNotSuspended = (actionLabel: string): boolean => {
     if (currentUser?.accountStatus === '已停權') {
       showToast(
@@ -2215,14 +2268,14 @@ export function App() {
                 {/* Row 2: Sort & Quick Checkboxes */}
                 <div className="pt-1.5 border-t border-paper-border">
                   <div className="flex flex-wrap items-center gap-x-2.5 sm:gap-x-4 gap-y-1.5 text-[11px] sm:text-xs">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0 max-w-full">
                       <label className="text-[11px] font-bold text-ink-muted shrink-0">
                         2. 排序方式：
                       </label>
                       <select
                         value={sortBy}
                         onChange={(e) => setSortBy(e.target.value as SortOption)}
-                        className="px-2 py-1 rounded border border-csmu bg-csmu-light/40 text-[11px] sm:text-xs font-bold text-csmu-dark"
+                        className="px-2 py-1 rounded border border-csmu bg-csmu-light/40 text-[11px] sm:text-xs font-bold text-csmu-dark min-w-0 max-w-full"
                       >
                         <option value="random">預設隨機（收藏與急售優先）</option>
                         <option value="latest">從新到舊（最新上架）</option>
@@ -3032,7 +3085,7 @@ export function App() {
           onClick={() => setShowMissionModal(false)}
         >
           <div
-            className="bg-white text-ink border border-paper-border rounded-xl max-w-2xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden"
+            className="bg-white text-ink border border-paper-border rounded-xl max-w-2xl w-full max-h-[88dvh] flex flex-col shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 sm:px-6 py-4 border-b border-paper-border bg-paper flex items-center justify-between gap-3">
@@ -3243,7 +3296,7 @@ export function App() {
               setPendingGoogleUser(null);
               showToast(`✓ 歡迎加入大慶拾物所，${nick}！`);
             }}
-            className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl"
+            className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 space-y-4 shadow-2xl"
           >
             <div className="border-b border-paper-border pb-3">
               <h3 className="text-base font-bold text-ink">完成基本資料設定</h3>
@@ -3386,7 +3439,7 @@ export function App() {
               setNewsletterEmail('');
               showToast(`✓ 已成功訂閱拾物者電子報，歡迎確認信已寄至 ${email}！`);
             }}
-            className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl"
+            className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-paper-border pb-3">
               <div className="flex items-center gap-2">

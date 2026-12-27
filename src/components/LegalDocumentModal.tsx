@@ -54,7 +54,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-white text-black border border-neutral-900 w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl"
+        className="bg-white text-black border border-neutral-900 w-full max-w-3xl max-h-[90dvh] flex flex-col shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Navigation Bar (Monochrome Black & White) */}

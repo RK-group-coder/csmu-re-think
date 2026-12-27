@@ -6,7 +6,11 @@
   html {
     background-color: #000000;
     overscroll-behavior: none;
+    overflow-x: clip;
     height: 100%;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    touch-action: manipulation;
   }
 
   body {
@@ -16,7 +20,17 @@
     background-image: radial-gradient(rgba(30, 32, 29, 0.035) 1px, transparent 0);
     background-size: 24px 24px;
     overscroll-behavior: none;
+    overflow-x: clip;
     min-height: 100%;
+  }
+
+  /* Prevent iOS Safari / Messenger / LINE WebView auto-zoom on form focus (<16px triggers forced zoom) */
+  @media (max-width: 767px) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
   }
 }
 

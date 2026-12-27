@@ -195,7 +195,7 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4">
-      <div className="bg-paper-card border-t sm:border border-paper-border sm:rounded-xl max-w-5xl w-full h-[100dvh] sm:h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div className="bg-paper-card border-t sm:border border-paper-border sm:rounded-xl max-w-5xl w-full h-full sm:h-[88dvh] flex flex-col shadow-2xl overflow-hidden">
         {/* Top Bar */}
         <div className="px-4 sm:px-5 py-2.5 bg-paper border-b border-paper-border flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">

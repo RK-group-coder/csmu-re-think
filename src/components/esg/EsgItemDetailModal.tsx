@@ -94,7 +94,7 @@ export const EsgItemDetailModal: React.FC<EsgItemDetailModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-white text-ink w-full max-w-4xl h-[100dvh] sm:h-auto sm:max-h-[92vh] sm:rounded-2xl border border-paper-border shadow-2xl flex flex-col overflow-hidden"
+        className="bg-white text-ink w-full max-w-4xl h-full sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl border border-paper-border shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Sticky Bar */}
