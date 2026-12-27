@@ -11,11 +11,11 @@ import {
   ImagePlus,
   Loader2,
 } from 'lucide-react';
-import { Product, ReportReason, UserProfile } from '../types';
+import { Product, ReportCase, ReportReason, ReviewItem, UserProfile } from '../types';
 import { uploadImageToSupabase } from '../lib/supabase';
 
 interface MutualReviewModalProps {
-  product: Product;
+  product?: Product;
   targetUser: UserProfile;
   currentUser: UserProfile;
   onClose: () => void;
@@ -26,10 +26,10 @@ interface MutualReviewModalProps {
     rating: number,
     comment: string,
     tags: string[],
-    role: '買家評價賣家' | '賣家評價買家',
+    role: '買家評價賣家' | '賣家評價買家' | '會員誠信評價',
     images?: string[]
   ) => void;
-  onSubmitDisputeReport: (
+  onSubmitDisputeReport?: (
     product: Product,
     targetUser: UserProfile,
     reason: ReportReason,
@@ -74,26 +74,28 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
   const [disputeType, setDisputeType] = useState<string>('放鳥 / 未到（約定時間未出現）');
   const [disputeNote, setDisputeNote] = useState<string>('');
 
-  const isCurrentUserSeller = product.sellerId === currentUser.id;
-  const roleLabel: '買家評價賣家' | '賣家評價買家' = isCurrentUserSeller
-    ? '賣家評價買家'
-    : '買家評價賣家';
+  const hasProductContext = Boolean(product && onSubmitDisputeReport);
+  const roleLabel: '買家評價賣家' | '賣家評價買家' | '會員誠信評價' = product
+    ? product.sellerId === currentUser.id
+      ? '賣家評價買家'
+      : '買家評價賣家'
+    : '會員誠信評價';
 
   const handleReviewSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (mode === 'review') {
+    if (mode === 'review' || !hasProductContext) {
       onSubmitReview(
         targetUser.id,
-        product.id,
-        product.title,
+        product?.id || '',
+        product?.title || '',
         rating,
-        comment.trim() || '交易愉快，準時守信！',
+        comment.trim() || '交易互動良好，推薦！',
         [],
         roleLabel,
         reviewImages
       );
       onClose();
-    } else {
+    } else if (product && onSubmitDisputeReport) {
       const reasonMap: ReportReason = disputeType.includes('放鳥')
         ? '放鳥 / 未到 / 詐騙行為'
         : '描述不符 / 臨時惡意殺價';
@@ -108,59 +110,65 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-[2px] flex items-center justify-center p-4">
-      <div className="bg-paper-card border border-paper-border rounded-xl max-w-lg w-full shadow-2xl overflow-hidden">
-        <div className="px-5 py-4 bg-paper border-b border-paper-border flex items-center justify-between">
-          <div>
+    <div className="fixed inset-0 z-[60] bg-ink/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div className="bg-paper-card border border-paper-border rounded-xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div className="px-5 py-4 bg-paper border-b border-paper-border flex items-center justify-between shrink-0">
+          <div className="min-w-0">
             <h3 className="text-base font-bold text-ink">
-              交易完成互評 ＆ 守時紀錄回報
+              {hasProductContext ? '給予誠信評價 ＆ 爭議回報' : '給予帳號誠信評價'}
             </h3>
-            <p className="text-xs text-ink-muted">
-              商品：{product.title.slice(0, 28)}...
+            <p className="text-xs text-ink-muted truncate">
+              {product
+                ? `相關商品：${product.title}`
+                : '每個帳號僅限對同一帳號評論一次'}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-ink-muted hover:text-ink"
+            className="p-1.5 rounded-lg text-ink-muted hover:text-ink shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Mode Switch Tabs */}
-        <div className="grid grid-cols-2 border-b border-paper-border bg-paper-muted/50 text-xs font-bold">
-          <button
-            type="button"
-            onClick={() => setMode('review')}
-            className={`py-3 text-center border-b-2 transition-colors ${
-              mode === 'review'
-                ? 'border-csmu text-csmu bg-paper-card'
-                : 'border-transparent text-ink-muted'
-            }`}
-          >
-            ★ 交易完成互評 (1~5星)
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('dispute')}
-            className={`py-3 text-center border-b-2 transition-colors ${
-              mode === 'dispute'
-                ? 'border-terracotta text-terracotta-dark bg-paper-card'
-                : 'border-transparent text-ink-muted'
-            }`}
-          >
-            未完成交易 / 放鳥檢舉
-          </button>
-        </div>
+        {/* Mode Switch Tabs (only when opened with a product dispute context) */}
+        {hasProductContext && (
+          <div className="grid grid-cols-2 border-b border-paper-border bg-paper-muted/50 text-xs font-bold shrink-0">
+            <button
+              type="button"
+              onClick={() => setMode('review')}
+              className={`py-3 text-center border-b-2 transition-colors ${
+                mode === 'review'
+                  ? 'border-csmu text-csmu bg-paper-card'
+                  : 'border-transparent text-ink-muted'
+              }`}
+            >
+              ★ 給予評價 (1~5星)
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('dispute')}
+              className={`py-3 text-center border-b-2 transition-colors ${
+                mode === 'dispute'
+                  ? 'border-terracotta text-terracotta-dark bg-paper-card'
+                  : 'border-transparent text-ink-muted'
+              }`}
+            >
+              未完成交易 / 放鳥檢舉
+            </button>
+          </div>
+        )}
 
-        <form onSubmit={handleReviewSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleReviewSubmit} className="p-5 space-y-4 overflow-y-auto">
           {/* Target User Summary */}
-          <div className="p-3 rounded-lg bg-paper border border-paper-border">
+          <div className="p-3 rounded-lg bg-paper border border-paper-border space-y-1">
             <p className="text-xs font-bold text-ink">
-              對象：{targetUser.nickname}
+              評價對象：{targetUser.nickname}
             </p>
-            <p className="text-[11px] text-ink-muted">{roleLabel}</p>
+            <p className="text-[11px] text-ink-muted">
+              {roleLabel}・每個帳號對同一帳號僅限評論一次；若涉及惡意毀謗或洗負評，對方可檢舉並由管理員移除。
+            </p>
           </div>
 
           {mode === 'review' ? (
@@ -336,9 +344,13 @@ export const MutualReviewModal: React.FC<MutualReviewModalProps> = ({
 };
 
 interface ReportModalProps {
-  targetType: '商品檢舉' | '私訊檢舉' | '面交放鳥/未完成交易爭議';
+  targetType: ReportCase['targetType'];
   product?: Product;
   reportedUser?: UserProfile;
+  reportedReview?: {
+    review: ReviewItem;
+    targetUser: UserProfile;
+  };
   onClose: () => void;
   onSubmitReport: (reason: ReportReason, description: string) => void;
 }
@@ -354,14 +366,30 @@ const REPORT_REASONS: ReportReason[] = [
   '其他',
 ];
 
+const MALICIOUS_REVIEW_REASONS: ReportReason[] = [
+  '惡意評論 / 毀謗騷擾',
+  '不實指控 / 洗負評',
+  '違規商業廣告',
+  '其他',
+];
+
 export const ReportModal: React.FC<ReportModalProps> = ({
   targetType,
   product,
   reportedUser,
+  reportedReview,
   onClose,
   onSubmitReport,
 }) => {
-  const [reason, setReason] = useState<ReportReason>('黃牛票券');
+  const isReviewReport = targetType === '惡意評論檢舉';
+  const availableReasons = isReviewReport ? MALICIOUS_REVIEW_REASONS : REPORT_REASONS;
+  const [reason, setReason] = useState<ReportReason>(
+    isReviewReport
+      ? '惡意評論 / 毀謗騷擾'
+      : targetType === '面交放鳥/未完成交易爭議'
+      ? '放鳥 / 未到 / 詐騙行為'
+      : '黃牛票券'
+  );
   const [description, setDescription] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -374,30 +402,45 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-[2px] flex items-center justify-center p-4">
-      <div className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full shadow-2xl overflow-hidden">
-        <div className="px-5 py-4 bg-paper border-b border-paper-border flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Flag className="w-4 h-4 text-terracotta" />
-            <h3 className="text-base font-bold text-ink">一鍵檢舉與違規回報 ({targetType})</h3>
+    <div className="fixed inset-0 z-[60] bg-ink/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div className="px-5 py-4 bg-paper border-b border-paper-border flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Flag className="w-4 h-4 text-terracotta shrink-0" />
+            <h3 className="text-base font-bold text-ink truncate">
+              {isReviewReport ? '檢舉惡意評論' : `一鍵檢舉與違規回報 (${targetType})`}
+            </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-ink-muted hover:text-ink"
+            className="p-1.5 rounded-lg text-ink-muted hover:text-ink shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
           <div className="p-3 rounded-lg bg-paper border border-paper-border text-xs space-y-1">
             {product && (
               <p className="font-semibold text-ink truncate">
                 檢舉商品：{product.title}
               </p>
             )}
-            {reportedUser && (
+            {reportedReview && (
+              <div className="space-y-1">
+                <p className="font-semibold text-ink">
+                  被檢舉評論者：{reportedReview.review.reviewerName}（{reportedReview.review.rating} ★）
+                </p>
+                <p className="text-ink-muted">
+                  評論所在檔案：{reportedReview.targetUser.nickname}
+                </p>
+                <p className="p-2 rounded bg-paper-card border border-paper-border text-ink leading-relaxed">
+                  「{reportedReview.review.comment}」
+                </p>
+              </div>
+            )}
+            {!reportedReview && reportedUser && (
               <p className="text-ink-muted">
                 檢舉對象：{reportedUser.nickname}
               </p>
@@ -409,7 +452,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               請選擇檢舉原因 *
             </label>
             <div className="space-y-1.5">
-              {REPORT_REASONS.map((r) => (
+              {availableReasons.map((r) => (
                 <label
                   key={r}
                   className={`flex items-center gap-2.5 p-2.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
@@ -439,7 +482,11 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="請簡述違規情形，例如：加價轉售演唱會門票、私訊傳送不明點數卡連結、販售處方藥品等..."
+              placeholder={
+                isReviewReport
+                  ? '請簡述惡意評論情形，例如：未曾交易卻蓄意留一星負評、人身攻擊或散播不實言論...'
+                  : '請簡述違規情形，例如：加價轉售演唱會門票、私訊傳送不明點數卡連結、販售處方藥品等...'
+              }
               className="w-full px-3 py-2 rounded-lg border border-paper-border bg-paper text-xs"
             />
           </div>

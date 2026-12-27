@@ -13,6 +13,7 @@ import {
   AlertCircle,
   Camera,
   User,
+  Lock,
 } from 'lucide-react';
 import {
   ListingStatus,
@@ -32,12 +33,11 @@ interface PersonalCenterViewProps {
   onToggleLike: (productId: string, e: React.MouseEvent) => void;
   onChangeProductStatus: (
     productId: string,
-    newStatus: ListingStatus,
-    buyerId?: string
+    newStatus: ListingStatus
   ) => void;
   onEditProduct: (product: Product) => void;
   onOpenNewListing: () => void;
-  onOpenPublicProfile: (userId: string) => void;
+  onOpenPublicProfile: (userId: string, initialTab?: 'selling' | 'sold' | 'reviews') => void;
   onUpdateProfile: (nickname: string, department: string, bio?: string, avatar?: string) => void;
   onToggleGoogleVerify: () => void;
 }
@@ -160,7 +160,12 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
                   尚未完成 Google 驗證（目前僅具買家瀏覽權限）
                 </span>
               )}
-              <span className="px-2.5 py-0.5 rounded bg-paper border border-paper-border text-xs font-mono">
+              <button
+                type="button"
+                onClick={() => onOpenPublicProfile(currentUser.id, 'reviews')}
+                className="px-2.5 py-0.5 rounded bg-paper hover:bg-paper-muted border border-paper-border hover:border-csmu text-xs font-mono transition-colors"
+                title="點擊查看收到的歷史評價或檢舉惡意評論"
+              >
                 評價：
                 {(() => {
                   const stats = getUserRatingStats(currentUser);
@@ -168,7 +173,7 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
                     ? `${stats.avg.toFixed(1)} ★ (${stats.count}則)`
                     : '未評分';
                 })()}
-              </span>
+              </button>
             </div>
           </div>
         </div>
@@ -260,7 +265,7 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
               ))}
             </div>
             <p className="text-xs text-ink-muted">
-              提示：標記「已售出」後系統將自動下架並邀請買賣雙方進行 1~5 星互評
+              提示：標記「已售出」將進行二次確認，一旦設為已售出即無法改回或重新編輯
             </p>
           </div>
 
@@ -318,30 +323,44 @@ export const PersonalCenterView: React.FC<PersonalCenterViewProps> = ({
 
                   {/* Seller Quick Status Switcher */}
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    {(['上架中', '已售出', '已下架'] as ListingStatus[]).map(
-                      (st) => (
+                    {prod.status === '已售出' ? (
+                      <span className="px-2.5 py-1.5 rounded bg-stone-800 text-white text-xs font-bold inline-flex items-center gap-1">
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>已售出（狀態鎖定）</span>
+                      </span>
+                    ) : (
+                      <>
+                        {(['上架中', '已下架'] as ListingStatus[]).map((st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => onChangeProductStatus(prod.id, st)}
+                            className={`px-2.5 py-1.5 rounded text-xs font-semibold border transition-colors ${
+                              prod.status === st
+                                ? 'bg-csmu text-white border-csmu'
+                                : 'bg-paper text-ink-muted border-paper-border hover:border-csmu hover:text-ink'
+                            }`}
+                          >
+                            {st}
+                          </button>
+                        ))}
                         <button
-                          key={st}
                           type="button"
-                          onClick={() => onChangeProductStatus(prod.id, st)}
-                          className={`px-2.5 py-1.5 rounded text-xs font-semibold border transition-colors ${
-                            prod.status === st
-                              ? 'bg-csmu text-white border-csmu'
-                              : 'bg-paper text-ink-muted border-paper-border hover:border-csmu hover:text-ink'
-                          }`}
+                          onClick={() => onChangeProductStatus(prod.id, '已售出')}
+                          className="px-2.5 py-1.5 rounded text-xs font-semibold border border-terracotta bg-terracotta hover:bg-terracotta-dark text-white transition-colors"
                         >
-                          {st}
+                          標記已售出
                         </button>
-                      )
+                        <button
+                          type="button"
+                          onClick={() => onEditProduct(prod)}
+                          className="px-2.5 py-1.5 rounded bg-paper-muted hover:bg-paper-dark text-ink text-xs font-semibold flex items-center gap-1 ml-1"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>編輯</span>
+                        </button>
+                      </>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => onEditProduct(prod)}
-                      className="px-2.5 py-1.5 rounded bg-paper-muted hover:bg-paper-dark text-ink text-xs font-semibold flex items-center gap-1 ml-1"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>編輯</span>
-                    </button>
                   </div>
                 </div>
               ))}

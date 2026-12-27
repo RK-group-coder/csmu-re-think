@@ -28,6 +28,8 @@ export type ReportReason =
   | '食品 / 彩妝保養品'
   | '放鳥 / 未到 / 詐騙行為'
   | '描述不符 / 臨時惡意殺價'
+  | '惡意評論 / 毀謗騷擾'
+  | '不實指控 / 洗負評'
   | '違規商業廣告'
   | '其他';
 
@@ -47,7 +49,7 @@ export interface ReviewItem {
   reviewerId: string;
   reviewerName: string;
   reviewerDept: string;
-  role: '買家評價賣家' | '賣家評價買家';
+  role: '買家評價賣家' | '賣家評價買家' | '會員誠信評價';
   productId: string;
   productTitle: string;
   rating: number; // 1 ~ 5
@@ -184,7 +186,7 @@ export interface EmailNotificationLog {
 
 export interface ReportCase {
   id: string;
-  targetType: '商品檢舉' | '私訊檢舉' | '面交放鳥/未完成交易爭議';
+  targetType: '商品檢舉' | '私訊檢舉' | '面交放鳥/未完成交易爭議' | '惡意評論檢舉';
   productId?: string;
   productTitle: string;
   reportedUserId: string;
@@ -193,7 +195,7 @@ export interface ReportCase {
   reason: ReportReason;
   description: string;
   createdAt: string;
-  status: '待審核' | '已強制下架商品' | '已記警告/停權' | '已結案';
+  status: '待審核' | '已強制下架商品' | '已移除惡意評論' | '已記警告/停權' | '已結案';
 }
 
 export interface AnnouncementBanner {

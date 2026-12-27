@@ -75,6 +75,7 @@ import {
   Product,
   ReportCase,
   ReportReason,
+  ReviewItem,
   UserProfile,
   WantedPost,
 } from './types';
@@ -706,24 +707,30 @@ export function App() {
   const [chatReturnProduct, setChatReturnProduct] = useState<Product | null>(null);
   const [pendingInquiryProduct, setPendingInquiryProduct] = useState<Product | null>(null);
   const [inspectedUserId, setInspectedUserId] = useState<string | null>(null);
+  const [inspectedUserTab, setInspectedUserTab] = useState<'selling' | 'sold' | 'reviews'>('selling');
   const [legalDocType, setLegalDocType] = useState<LegalDocType | null>(null);
   const [showMissionModal, setShowMissionModal] = useState(false);
   const [pendingUnlikeProduct, setPendingUnlikeProduct] = useState<Product | null>(null);
+  const [pendingSoldProduct, setPendingSoldProduct] = useState<Product | null>(null);
   const [showGoogleAuthModal, setShowGoogleAuthModal] = useState(false);
   const [showNewsletterModal, setShowNewsletterModal] = useState(false);
   const [newsletterEmail, setNewsletterEmail] = useState('');
 
   // Review & Report Modal States
   const [reviewModalState, setReviewModalState] = useState<{
-    product: Product;
+    product?: Product;
     targetUser: UserProfile;
     threadId?: string;
   } | null>(null);
 
   const [reportModalState, setReportModalState] = useState<{
-    targetType: '商品檢舉' | '私訊檢舉' | '面交放鳥/未完成交易爭議';
+    targetType: ReportCase['targetType'];
     product?: Product;
     reportedUser?: UserProfile;
+    reportedReview?: {
+      review: ReviewItem;
+      targetUser: UserProfile;
+    };
   } | null>(null);
 
   // Toast Notification
@@ -831,6 +838,7 @@ export function App() {
   const filteredProducts = useMemo(() => {
     return productsWithMyLikes
       .filter((p) => {
+        if (p.status === '已下架') return false;
         if (onlyActiveStatus && p.status !== '上架中') return false;
         if (onlyNegotiable && !p.negotiable) return false;
         if (onlyBookCrossingOrFree && p.price !== 0 && !p.isBookCrossing) return false;
@@ -880,9 +888,15 @@ export function App() {
         return true;
       })
       .sort((a, b) => {
+        const aFav = sortFavoriteIds.has(a.id);
+        const bFav = sortFavoriteIds.has(b.id);
+        const aSoldBottom = a.status === '已售出' && !aFav;
+        const bSoldBottom = b.status === '已售出' && !bFav;
+        if (aSoldBottom !== bSoldBottom) return aSoldBottom ? 1 : -1;
+
         if (sortBy === 'random') {
-          const aTier = sortFavoriteIds.has(a.id) ? 0 : a.isUrgent ? 1 : 2;
-          const bTier = sortFavoriteIds.has(b.id) ? 0 : b.isUrgent ? 1 : 2;
+          const aTier = aFav ? 0 : a.isUrgent ? 1 : 2;
+          const bTier = bFav ? 0 : b.isUrgent ? 1 : 2;
           if (aTier !== bTier) return aTier - bTier;
           return seededShuffleScore(a.id, randomSeed) - seededShuffleScore(b.id, randomSeed);
         }
@@ -1061,40 +1075,45 @@ export function App() {
 
   const handleChangeProductStatus = (
     productId: string,
-    newStatus: ListingStatus,
-    soldToBuyerId?: string
+    newStatus: ListingStatus
   ) => {
     if (!currentUser) return;
     const targetProduct = products.find((p) => p.id === productId);
     if (!targetProduct || targetProduct.sellerId !== currentUser.id) return;
 
-    const validBuyer =
-      soldToBuyerId && soldToBuyerId !== currentUser.id
-        ? users.find((u) => u.id === soldToBuyerId)
-        : undefined;
+    // Irreversible lock: once sold, status can never be changed back
+    if (targetProduct.status === '已售出') {
+      showToast('「已售出」商品狀態已鎖定，無法再改回其他狀態。');
+      return;
+    }
+
+    // Require double confirmation before permanently marking as sold (no buyer selection needed)
+    if (newStatus === '已售出') {
+      setPendingSoldProduct(targetProduct);
+      return;
+    }
 
     setProducts((prev) =>
       prev.map((p) =>
-        p.id === productId
-          ? {
-              ...p,
-              status: newStatus,
-              soldToUserId:
-                newStatus === '已售出' ? validBuyer?.id || p.soldToUserId : p.soldToUserId,
-            }
-          : p
+        p.id === productId ? { ...p, status: newStatus } : p
       )
     );
+    showToast(`✓ 商品狀態已更新為「${newStatus}」`);
+  };
 
-    if (newStatus === '已售出' && validBuyer) {
-      setReviewModalState({
-        product: { ...targetProduct, status: '已售出' },
-        targetUser: validBuyer,
-      });
-      showToast('商品已標記為「已售出」！請對本次交易進行互評。');
-    } else {
-      showToast(`✓ 商品狀態已更新為「${newStatus}」`);
-    }
+  const handleConfirmMarkAsSold = () => {
+    if (!currentUser || !pendingSoldProduct) return;
+    const targetProduct = products.find((p) => p.id === pendingSoldProduct.id);
+    setPendingSoldProduct(null);
+    if (!targetProduct || targetProduct.sellerId !== currentUser.id) return;
+    if (targetProduct.status === '已售出') return;
+
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === targetProduct.id ? { ...p, status: '已售出' } : p
+      )
+    );
+    showToast('✓ 商品已標記為「已售出」（狀態已鎖定，無法復原）');
   };
 
   const handleSaveProduct = (
@@ -1110,6 +1129,12 @@ export function App() {
     if (editingId) {
       const existingProd = products.find((p) => p.id === editingId);
       if (!existingProd || existingProd.sellerId !== currentUser.id) return;
+      if (existingProd.status === '已售出') {
+        showToast('「已售出」商品無法再編輯內容或圖片。');
+        setShowListingModal(false);
+        setEditingProduct(null);
+        return;
+      }
       setProducts((prev) =>
         prev.map((p) => (p.id === editingId ? { ...p, ...productData } : p))
       );
@@ -1262,7 +1287,7 @@ export function App() {
     rating: number,
     comment: string,
     tags: string[],
-    role: '買家評價賣家' | '賣家評價買家',
+    role: '買家評價賣家' | '賣家評價買家' | '會員誠信評價',
     images: string[] = []
   ) => {
     if (!currentUser) return;
@@ -1271,11 +1296,9 @@ export function App() {
     const targetUser = users.find((u) => u.id === targetUserId);
     if (
       targetUser &&
-      targetUser.reviews.some(
-        (r) => r.reviewerId === currentUser.id && r.productId === productId
-      )
+      targetUser.reviews.some((r) => r.reviewerId === currentUser.id)
     ) {
-      showToast('您已經對這筆交易留過評價囉！');
+      showToast('您已經評價過此帳號囉！（每個帳號僅限評論同一帳號一次）');
       return;
     }
     setUsers((prev) =>
@@ -1313,17 +1336,42 @@ export function App() {
   };
 
   const handleSubmitReport = (
-    targetType: '商品檢舉' | '私訊檢舉' | '面交放鳥/未完成交易爭議',
+    targetType: ReportCase['targetType'],
     reason: ReportReason,
     description: string,
     product?: Product,
-    reportedUser?: UserProfile
+    reportedUser?: UserProfile,
+    reportedReview?: {
+      review: ReviewItem;
+      targetUser: UserProfile;
+    }
   ) => {
     if (!currentUser) {
       setShowGoogleAuthModal(true);
       return;
     }
     if (!ensureNotSuspended('送出檢舉')) return;
+
+    if (targetType === '惡意評論檢舉' && reportedReview) {
+      const { review, targetUser } = reportedReview;
+      const newCase: ReportCase = {
+        id: `rep-${Date.now()}`,
+        targetType: '惡意評論檢舉',
+        productId: `review:${targetUser.id}:${review.id}`,
+        productTitle: `惡意評論（對象：${targetUser.nickname}｜${review.rating}★）「${review.comment.slice(0, 60)}」`,
+        reportedUserId: review.reviewerId,
+        reportedUserName: review.reviewerName,
+        reporterName: currentUser.nickname,
+        reason,
+        description,
+        createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        status: '待審核',
+      };
+      setReports((prev) => [newCase, ...prev]);
+      showToast('惡意評論檢舉已送交「後台管理系統」，管理員將盡速審核並移除違規評論！');
+      return;
+    }
+
     const sellerObj =
       reportedUser || users.find((u) => u.id === product?.sellerId);
     if (!sellerObj) {
@@ -1526,6 +1574,38 @@ export function App() {
               } else {
                 showToast('已強制下架該違規商品！');
               }
+            }}
+            onDeleteReportedReview={(targetUserId, reviewId, reportId) => {
+              setUsers((prev) =>
+                prev.map((u) => {
+                  if (u.id !== targetUserId) return u;
+                  const nextReviews = u.reviews.filter((r) => r.id !== reviewId);
+                  const nextCount = nextReviews.length;
+                  const nextAvg =
+                    nextCount > 0
+                      ? Number(
+                          (
+                            nextReviews.reduce((acc, r) => acc + Number(r.rating || 0), 0) /
+                            nextCount
+                          ).toFixed(1)
+                        )
+                      : 0;
+                  return {
+                    ...u,
+                    reviews: nextReviews,
+                    ratingCount: nextCount,
+                    ratingAvg: nextAvg,
+                  };
+                })
+              );
+              if (reportId) {
+                setReports((prev) =>
+                  prev.map((r) =>
+                    r.id === reportId ? { ...r, status: '已移除惡意評論' } : r
+                  )
+                );
+              }
+              showToast('✓ 已移除該則惡意評論並更新帳號星等評分！');
             }}
             onUpdateUserAccountStatus={(userId, status, warningNote, reportId) => {
               const targetUser = users.find((u) => u.id === userId);
@@ -2397,6 +2477,10 @@ export function App() {
             onChangeProductStatus={handleChangeProductStatus}
             onEditProduct={(prod) => {
               if (!ensureNotSuspended('編輯商品')) return;
+              if (prod.status === '已售出') {
+                showToast('「已售出」商品無法再編輯內容或圖片。');
+                return;
+              }
               setEditingProduct(prod);
               setShowListingModal(true);
             }}
@@ -2405,7 +2489,10 @@ export function App() {
               setEditingProduct(null);
               setShowListingModal(true);
             }}
-            onOpenPublicProfile={(uid) => setInspectedUserId(uid)}
+            onOpenPublicProfile={(uid, tab) => {
+              setInspectedUserTab(tab || 'selling');
+              setInspectedUserId(uid);
+            }}
             onUpdateProfile={(nickname, department, bio, avatar) => {
               setUsers((prev) =>
                 prev.map((u) =>
@@ -2602,16 +2689,22 @@ export function App() {
           }
           currentUser={currentUser}
           allProducts={productsWithMyLikes}
-          allUsers={users}
           onClose={() => setSelectedProduct(null)}
           onSelectProduct={setSelectedProduct}
           onToggleLike={handleToggleLike}
           onStartChat={handleStartChat}
-          onOpenSellerProfile={(sid) => setInspectedUserId(sid)}
+          onOpenSellerProfile={(sid) => {
+            setInspectedUserTab('selling');
+            setInspectedUserId(sid);
+          }}
           onAddQuestion={handleAddQuestion}
           onReplyQuestion={handleReplyQuestion}
           onChangeStatus={handleChangeProductStatus}
           onEditProduct={(prod) => {
+            if (prod.status === '已售出') {
+              showToast('「已售出」商品無法再編輯內容或圖片。');
+              return;
+            }
             setSelectedProduct(null);
             setEditingProduct(prod);
             setShowListingModal(true);
@@ -2720,7 +2813,12 @@ export function App() {
             setShowChatModal(false);
             setSelectedProduct(prod);
           }}
-          onOpenReviewModal={(prod, partner, tid) => {
+          onOpenPartnerProfile={(pid) => {
+            setInspectedUserTab('selling');
+            setInspectedUserId(pid);
+          }}
+          onOpenReviewModal={(partner, prod, tid) => {
+            if (!ensureNotSuspended('給予評價')) return;
             setReviewModalState({
               product: prod,
               targetUser: partner,
@@ -2740,16 +2838,39 @@ export function App() {
             users.find((u) => u.id === inspectedUserId) ||
             DELETED_USER_PLACEHOLDER
           }
+          currentUser={currentUser}
           allProducts={productsWithMyLikes}
+          initialTab={inspectedUserTab}
           onClose={() => setInspectedUserId(null)}
           onSelectProduct={(prod) => {
             setInspectedUserId(null);
             setSelectedProduct(prod);
           }}
+          onOpenReviewUser={(targetUser) => {
+            if (!currentUser) {
+              setShowGoogleAuthModal(true);
+              return;
+            }
+            if (!ensureNotSuspended('給予評價')) return;
+            setReviewModalState({ targetUser });
+          }}
+          onReportReview={(targetUser, review) => {
+            if (!currentUser) {
+              setShowGoogleAuthModal(true);
+              return;
+            }
+            if (!ensureNotSuspended('檢舉惡意評論')) return;
+            setReportModalState({
+              targetType: '惡意評論檢舉',
+              reportedUser: users.find((u) => u.id === review.reviewerId),
+              reportedReview: { review, targetUser },
+            });
+          }}
+          onRequireLogin={() => setShowGoogleAuthModal(true)}
         />
       )}
 
-      {/* 5. Mutual Review & Dispute Modal (交易完成互評 & 未完成交易守時紀錄) */}
+      {/* 5. Mutual Review & Dispute Modal (帳號誠信評價 & 交易爭議回報) */}
       {reviewModalState && currentUser && (
         <MutualReviewModal
           product={reviewModalState.product}
@@ -2775,6 +2896,7 @@ export function App() {
           targetType={reportModalState.targetType}
           product={reportModalState.product}
           reportedUser={reportModalState.reportedUser}
+          reportedReview={reportModalState.reportedReview}
           onClose={() => setReportModalState(null)}
           onSubmitReport={(reason, desc) => {
             handleSubmitReport(
@@ -2782,10 +2904,78 @@ export function App() {
               reason,
               desc,
               reportModalState.product,
-              reportModalState.reportedUser
+              reportModalState.reportedUser,
+              reportModalState.reportedReview
             );
           }}
         />
+      )}
+
+      {/* 6.5 Irreversible Mark-As-Sold Double-Confirmation Modal (設為已售出二次確認) */}
+      {pendingSoldProduct && (
+        <div
+          className="fixed inset-0 z-[70] bg-ink/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setPendingSoldProduct(null)}
+        >
+          <div
+            className="bg-paper-card border border-paper-border rounded-xl max-w-md w-full p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-5 h-5 text-terracotta shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-ink">
+                  再次確認：標記為「已售出」？
+                </h3>
+                <p className="text-xs text-ink-muted leading-relaxed">
+                  不需選擇買家，按下確認後將直接標記此商品為已售出。
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-lg bg-paper border border-paper-border flex items-center gap-3">
+              {pendingSoldProduct.images[0] && (
+                <img
+                  src={pendingSoldProduct.images[0]}
+                  alt={pendingSoldProduct.title}
+                  className="w-12 h-12 rounded-lg object-cover border border-paper-border shrink-0"
+                />
+              )}
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-ink truncate">
+                  {pendingSoldProduct.title}
+                </p>
+                <p className="font-mono text-xs font-bold text-terracotta-dark mt-0.5">
+                  {formatPrice(pendingSoldProduct.price)}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950 leading-relaxed space-y-1">
+              <p className="font-bold">⚠️ 注意：設為「已售出」後無法復原</p>
+              <p>
+                一旦確認，此商品將永久鎖定為「已售出」狀態，<strong>無法再改回「上架中」或「已下架」</strong>，也無法重新編輯商品內容與圖片。
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingSoldProduct(null)}
+                className="px-4 py-2 rounded-lg border border-paper-border bg-paper hover:bg-paper-muted text-xs font-semibold text-ink-muted hover:text-ink transition-colors"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmMarkAsSold}
+                className="px-4 py-2 rounded-lg bg-terracotta hover:bg-terracotta-dark text-white text-xs font-bold transition-colors"
+              >
+                確定已售出（無法復原）
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* 7. Formal White-Paper Legal Documents Modal (隱私權政策 / 防詐騙宣導 / 平台通用服務條款) */}

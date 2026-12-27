@@ -30,6 +30,7 @@ interface AdminDashboardViewProps {
   products: Product[];
   announcements: AnnouncementBanner[];
   onForceUnlistProduct: (productId: string, reportId?: string) => void;
+  onDeleteReportedReview: (targetUserId: string, reviewId: string, reportId?: string) => void;
   onUpdateUserAccountStatus: (
     userId: string,
     status: '正常' | '警告中' | '已停權',
@@ -48,6 +49,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   products,
   announcements,
   onForceUnlistProduct,
+  onDeleteReportedReview,
   onUpdateUserAccountStatus,
   onResolveReport,
   onAddAnnouncement,
@@ -74,6 +76,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         sellerName: string;
         sellerEmail?: string;
         reportId?: string;
+      }
+    | {
+        type: 'delete_review';
+        targetUserId: string;
+        targetUserName: string;
+        reviewId: string;
+        reviewerName: string;
+        reviewComment: string;
+        reportId: string;
       }
     | null
   >(null);
@@ -229,7 +240,25 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-3">
             {reports.map((rep) => {
-              const targetProduct = products.find((p) => p.id === rep.productId);
+              const targetProduct =
+                rep.targetType !== '惡意評論檢舉'
+                  ? products.find((p) => p.id === rep.productId)
+                  : undefined;
+
+              const reviewRefParts =
+                rep.targetType === '惡意評論檢舉' &&
+                rep.productId?.startsWith('review:')
+                  ? rep.productId.split(':')
+                  : null;
+              const reviewTargetUser =
+                reviewRefParts && reviewRefParts.length >= 3
+                  ? users.find((u) => u.id === reviewRefParts[1])
+                  : undefined;
+              const matchedReview =
+                reviewTargetUser && reviewRefParts
+                  ? reviewTargetUser.reviews.find((r) => r.id === reviewRefParts[2])
+                  : undefined;
+
               return (
                 <div
                   key={rep.id}
@@ -268,6 +297,27 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {matchedReview && reviewTargetUser && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingAction({
+                            type: 'delete_review',
+                            targetUserId: reviewTargetUser.id,
+                            targetUserName: reviewTargetUser.nickname,
+                            reviewId: matchedReview.id,
+                            reviewerName: matchedReview.reviewerName,
+                            reviewComment: matchedReview.comment,
+                            reportId: rep.id,
+                          });
+                        }}
+                        className="px-3 py-2 rounded-lg bg-terracotta hover:bg-terracotta-dark text-white text-xs font-bold flex items-center gap-1.5"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <span>移除該惡意評論</span>
+                      </button>
+                    )}
+
                     {rep.productId && targetProduct && targetProduct.status !== '已下架' && (
                       <button
                         type="button"
@@ -589,6 +639,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               <h3 className="text-base font-bold text-ink">
                 {pendingAction.type === 'unlist'
                   ? '再次確認：強制下架違規商品'
+                  : pendingAction.type === 'delete_review'
+                  ? '再次確認：移除惡意評論'
                   : `再次確認：將帳號設為「${pendingAction.nextStatus}」`}
               </h3>
             </div>
@@ -609,6 +661,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     </p>
                   )}
                 </div>
+              </div>
+            ) : pendingAction.type === 'delete_review' ? (
+              <div className="space-y-2.5 text-xs text-ink-muted leading-relaxed">
+                <p>
+                  確定要移除 <strong className="text-ink">{pendingAction.reviewerName}</strong> 留在{' '}
+                  <strong className="text-ink">{pendingAction.targetUserName}</strong> 檔案上的這則評論嗎？
+                </p>
+                <div className="p-3 rounded-lg bg-paper border border-paper-border text-ink">
+                  「{pendingAction.reviewComment}」
+                </div>
+                <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+                  移除後系統將即時重新計算該帳號評分；若需懲處評論者帳號，可另於列表點選「記警告一次」或「停權該帳號」。
+                </p>
               </div>
             ) : (
               <div className="space-y-3 text-xs text-ink-muted leading-relaxed">
@@ -680,6 +745,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 onClick={() => {
                   if (pendingAction.type === 'unlist') {
                     onForceUnlistProduct(pendingAction.productId, pendingAction.reportId);
+                  } else if (pendingAction.type === 'delete_review') {
+                    onDeleteReportedReview(
+                      pendingAction.targetUserId,
+                      pendingAction.reviewId,
+                      pendingAction.reportId
+                    );
                   } else {
                     onUpdateUserAccountStatus(
                       pendingAction.user.id,
@@ -700,7 +771,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     : 'bg-terracotta hover:bg-terracotta-dark'
                 }`}
               >
-                確認執行並寄送通知
+                {pendingAction.type === 'delete_review'
+                  ? '確認移除該評論'
+                  : '確認執行並寄送通知'}
               </button>
             </div>
           </div>

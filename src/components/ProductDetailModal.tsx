@@ -14,6 +14,7 @@ import {
   User,
   ChevronLeft,
   ChevronRight,
+  Lock,
 } from 'lucide-react';
 import { ListingStatus, Product, UserProfile } from '../types';
 import { formatPrice, formatDeptGrade, getExpiryStatus, getUserRatingStats } from '../utils/helpers';
@@ -24,7 +25,6 @@ interface ProductDetailModalProps {
   seller: UserProfile;
   currentUser: UserProfile | null;
   allProducts: Product[];
-  allUsers: UserProfile[];
   onClose: () => void;
   onSelectProduct: (product: Product) => void;
   onToggleLike: (productId: string, e: React.MouseEvent) => void;
@@ -32,7 +32,7 @@ interface ProductDetailModalProps {
   onOpenSellerProfile: (sellerId: string) => void;
   onAddQuestion: (productId: string, questionText: string) => void;
   onReplyQuestion: (productId: string, qaId: string, replyText: string) => void;
-  onChangeStatus: (productId: string, newStatus: ListingStatus, soldToBuyerId?: string) => void;
+  onChangeStatus: (productId: string, newStatus: ListingStatus) => void;
   onEditProduct: (product: Product) => void;
   onOpenReport: (targetType: '商品檢舉', product: Product) => void;
   onOpenAntiFraud: () => void;
@@ -44,7 +44,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   seller,
   currentUser,
   allProducts,
-  allUsers,
   onClose,
   onSelectProduct,
   onToggleLike,
@@ -61,12 +60,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [questionInput, setQuestionInput] = useState('');
   const [replyInputs, setReplyInputs] = useState<Record<string, string>>({});
-  const [selectedBuyerForSold, setSelectedBuyerForSold] = useState<string>(
-    product.reservedForUserId ||
-      allUsers.find((u) => u.id !== product.sellerId)?.id ||
-      ''
-  );
-  const [showSoldConfirm, setShowSoldConfirm] = useState(false);
   const [minDelayDone, setMinDelayDone] = useState(false);
   const [mainImgLoaded, setMainImgLoaded] = useState(false);
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
@@ -96,12 +89,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   useEffect(() => {
     setActiveImageIdx(0);
-    setShowSoldConfirm(false);
-    setSelectedBuyerForSold(
-      product.reservedForUserId ||
-        allUsers.find((u) => u.id !== product.sellerId)?.id ||
-        ''
-    );
     setMinDelayDone(false);
     setMainImgLoaded(!product.images || product.images.length === 0);
     if (scrollBodyRef.current) {
@@ -140,8 +127,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const sellerOtherProducts = allProducts.filter(
     (p) => p.sellerId === seller.id && p.id !== product.id && p.status !== '已下架'
   );
-
-  const potentialBuyers = allUsers.filter((u) => u.id !== product.sellerId);
 
   const handleQuestionSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -246,91 +231,57 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             <div className="p-4 rounded-lg bg-csmu-light/70 border border-csmu/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2 text-sm font-bold text-csmu-dark">
-                  <Edit3 className="w-4 h-4" />
+                  {product.status === '已售出' ? (
+                    <Lock className="w-4 h-4" />
+                  ) : (
+                    <Edit3 className="w-4 h-4" />
+                  )}
                   <span>賣家商品管理控制台（這是您刊登的商品）</span>
                 </div>
                 <p className="text-xs text-ink-muted mt-0.5">
-                  可隨時切換交易狀態；標記「已售出」將邀請買賣雙方進行 1~5 星互評。
+                  {product.status === '已售出'
+                    ? '此商品已標記為「已售出」，狀態已鎖定且無法改回或重新編輯。'
+                    : '可切換上架／下架狀態；設為「已售出」需經二次確認，確認後將無法改回。'}
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {(['上架中', '已下架'] as ListingStatus[]).map((st) => (
+              {product.status === '已售出' ? (
+                <span className="px-3 py-1.5 rounded bg-stone-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 self-start sm:self-auto">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>已售出（狀態鎖定）</span>
+                </span>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  {(['上架中', '已下架'] as ListingStatus[]).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => onChangeStatus(product.id, st)}
+                      className={`px-3 py-1.5 rounded text-xs font-semibold border transition-colors ${
+                        product.status === st
+                          ? 'bg-csmu text-white border-csmu'
+                          : 'bg-paper-card text-ink border-paper-border hover:border-csmu'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
                   <button
-                    key={st}
                     type="button"
-                    onClick={() => onChangeStatus(product.id, st)}
-                    className={`px-3 py-1.5 rounded text-xs font-semibold border transition-colors ${
-                      product.status === st
-                        ? 'bg-csmu text-white border-csmu'
-                        : 'bg-paper-card text-ink border-paper-border hover:border-csmu'
-                    }`}
+                    onClick={() => onChangeStatus(product.id, '已售出')}
+                    className="px-3 py-1.5 rounded text-xs font-semibold border transition-colors bg-terracotta text-white border-terracotta hover:bg-terracotta-dark"
                   >
-                    {st}
+                    標記為「已售出」
                   </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setShowSoldConfirm(!showSoldConfirm)}
-                  className={`px-3 py-1.5 rounded text-xs font-semibold border transition-colors ${
-                    product.status === '已售出'
-                      ? 'bg-terracotta text-white border-terracotta'
-                      : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
-                  }`}
-                >
-                  標記「已售出」並互評
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onEditProduct(product)}
-                  className="px-3 py-1.5 rounded text-xs font-semibold bg-paper-card text-ink border border-paper-border hover:bg-paper-muted"
-                >
-                  編輯內容/圖片
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Sold Confirmation Sub-panel */}
-          {isMyProduct && showSoldConfirm && (
-            <div className="p-4 rounded-lg bg-amber-50 border border-amber-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <div className="space-y-1">
-                <p className="text-xs font-bold text-amber-950">
-                  請選擇完成面交的買家，系統將自動下架商品並開啟「雙方互評視窗」：
-                </p>
-                <div className="flex items-center gap-2">
-                  <select
-                    value={selectedBuyerForSold}
-                    onChange={(e) => setSelectedBuyerForSold(e.target.value)}
-                    className="px-3 py-1.5 rounded border border-amber-300 bg-white text-xs font-medium text-ink"
+                  <button
+                    type="button"
+                    onClick={() => onEditProduct(product)}
+                    className="px-3 py-1.5 rounded text-xs font-semibold bg-paper-card text-ink border border-paper-border hover:bg-paper-muted"
                   >
-                    {potentialBuyers.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.nickname}（{formatDeptGrade(u.department)}）
-                      </option>
-                    ))}
-                  </select>
+                    編輯內容/圖片
+                  </button>
                 </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowSoldConfirm(false);
-                    onChangeStatus(product.id, '已售出', selectedBuyerForSold);
-                  }}
-                  className="px-3.5 py-1.5 rounded bg-terracotta text-white text-xs font-semibold hover:bg-terracotta-dark"
-                >
-                  確認售出 ＆ 立即評價買家
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowSoldConfirm(false)}
-                  className="px-2.5 py-1.5 rounded text-xs text-ink-muted hover:bg-amber-100"
-                >
-                  取消
-                </button>
-              </div>
+              )}
             </div>
           )}
 

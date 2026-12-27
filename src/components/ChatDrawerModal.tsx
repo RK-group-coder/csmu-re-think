@@ -37,11 +37,11 @@ interface ChatDrawerModalProps {
   onSendMessage: (threadId: string, text: string, imageUrl?: string) => void;
   onChangeProductStatus: (
     productId: string,
-    newStatus: ListingStatus,
-    buyerId?: string
+    newStatus: ListingStatus
   ) => void;
   onOpenProductDetail: (product: Product) => void;
-  onOpenReviewModal: (product: Product, partnerUser: UserProfile, threadId: string) => void;
+  onOpenPartnerProfile?: (partnerId: string) => void;
+  onOpenReviewModal: (partnerUser: UserProfile, product?: Product, threadId?: string) => void;
   onOpenReportModal: (
     targetType: '私訊檢舉' | '面交放鳥/未完成交易爭議',
     product?: Product,
@@ -66,6 +66,7 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
   onSendMessage,
   onChangeProductStatus,
   onOpenProductDetail,
+  onOpenPartnerProfile,
   onOpenReviewModal,
   onOpenReportModal,
 }) => {
@@ -159,21 +160,9 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
     activeProduct && activeProduct.sellerId === currentUser.id
   );
 
-  const isActualTransactionParticipant = Boolean(
-    activeProduct &&
-      partnerUser &&
-      ((activeProduct.sellerId === currentUser.id &&
-        activeProduct.soldToUserId === partnerUser.id) ||
-        (activeProduct.soldToUserId === currentUser.id &&
-          activeProduct.sellerId === partnerUser.id))
-  );
-
-  const hasAlreadyReviewedProduct = Boolean(
-    activeProduct &&
-      partnerUser &&
-      partnerUser.reviews.some(
-        (r) => r.reviewerId === currentUser.id && r.productId === activeProduct.id
-      )
+  const hasAlreadyReviewedPartner = Boolean(
+    partnerUser &&
+      partnerUser.reviews.some((r) => r.reviewerId === currentUser.id)
   );
 
   const liveInputRisk = detectExternalLinkOrRisk(inputText);
@@ -250,7 +239,12 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
             )}
 
             {!mobileShowList && partnerUser ? (
-              <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => onOpenPartnerProfile?.(partnerUser.id)}
+                className="flex items-center gap-2 min-w-0 group text-left"
+                title="點擊查看對方個人檔案與評價"
+              >
                 <div className="w-7 h-7 rounded-full overflow-hidden border border-paper-border bg-paper-muted flex items-center justify-center shrink-0">
                   {partnerUser.avatar ? (
                     <img
@@ -262,10 +256,10 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                     <User className="w-4 h-4 text-ink-faint" />
                   )}
                 </div>
-                <h2 className="text-sm sm:text-base font-bold text-ink truncate">
+                <h2 className="text-sm sm:text-base font-bold text-ink group-hover:text-csmu truncate transition-colors">
                   {partnerUser.nickname || partnerUser.name}
                 </h2>
-              </div>
+              </button>
             ) : (
               <>
                 <MessageSquare className="w-4 h-4 text-csmu shrink-0 hidden sm:block" />
@@ -277,17 +271,34 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
           </div>
 
           {!mobileShowList && partnerUser && !activeProduct && (
-            <button
-              type="button"
-              onClick={() =>
-                onOpenReportModal('私訊檢舉', undefined, partnerUser)
-              }
-              className="px-2 py-1 rounded text-[11px] sm:text-xs text-ink-muted hover:text-terracotta hover:bg-terracotta-light/50 flex items-center gap-1 shrink-0"
-              title="檢舉對話或爭議回報"
-            >
-              <Flag className="w-3.5 h-3.5" />
-              <span>檢舉/爭議</span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {hasAlreadyReviewedPartner ? (
+                <span className="px-2 py-1 rounded bg-paper-muted text-ink-muted text-[11px] font-bold flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-csmu" />
+                  <span>已評價</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenReviewModal(partnerUser, undefined, activeThread?.id)}
+                  className="px-2 py-1 rounded bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold flex items-center gap-1"
+                >
+                  <Star className="w-3 h-3 fill-current" />
+                  <span>給予評價</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenReportModal('私訊檢舉', undefined, partnerUser)
+                }
+                className="px-2 py-1 rounded text-[11px] sm:text-xs text-ink-muted hover:text-terracotta hover:bg-terracotta-light/50 flex items-center gap-1"
+                title="檢舉對話或爭議回報"
+              >
+                <Flag className="w-3.5 h-3.5" />
+                <span>檢舉/爭議</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -554,47 +565,36 @@ export const ChatDrawerModal: React.FC<ChatDrawerModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Quick Actions: Seller Status Control / Mutual Review / Report */}
+                  {/* Quick Actions: Seller Status Control / Account Review / Report */}
                   <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
                     {isSellerInActiveThread && activeProduct.status !== '已售出' && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onChangeProductStatus(
-                              activeProduct.id,
-                              '已售出',
-                              partnerUser.id
-                            );
-                            onOpenReviewModal(activeProduct, partnerUser, activeThread.id);
-                          }}
-                          className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded bg-csmu hover:bg-csmu-dark text-white text-[11px] sm:text-xs font-semibold flex items-center gap-1 shrink-0"
-                        >
-                          <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                          <span>已售出＆互評</span>
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        onClick={() => onChangeProductStatus(activeProduct.id, '已售出')}
+                        className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded bg-csmu hover:bg-csmu-dark text-white text-[11px] sm:text-xs font-semibold flex items-center gap-1 shrink-0"
+                      >
+                        <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                        <span>標記已售出</span>
+                      </button>
                     )}
 
-                    {activeProduct.status === '已售出' &&
-                      isActualTransactionParticipant &&
-                      (hasAlreadyReviewedProduct ? (
-                        <span className="px-2.5 py-1 rounded bg-paper-muted text-ink-muted text-xs font-bold flex items-center gap-1 shrink-0">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-csmu" />
-                          <span>已完成評價</span>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenReviewModal(activeProduct, partnerUser, activeThread.id)
-                          }
-                          className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1 shrink-0"
-                        >
-                          <Star className="w-3.5 h-3.5 fill-current" />
-                          <span>給予評價</span>
-                        </button>
-                      ))}
+                    {hasAlreadyReviewedPartner ? (
+                      <span className="px-2.5 py-1 rounded bg-paper-muted text-ink-muted text-[11px] sm:text-xs font-bold flex items-center gap-1 shrink-0">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-csmu" />
+                        <span>已完成評價</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenReviewModal(partnerUser, activeProduct, activeThread.id)
+                        }
+                        className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-600 text-white text-[11px] sm:text-xs font-bold flex items-center gap-1 shrink-0"
+                      >
+                        <Star className="w-3.5 h-3.5 fill-current" />
+                        <span>給予評價</span>
+                      </button>
+                    )}
 
                     <button
                       type="button"
